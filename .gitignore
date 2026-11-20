@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+db.sqlite3
+media/
+staticfiles/
+.coverage
+htmlcov/
+.idea/
+.vscode/
+captures/
+*.tar.gz
