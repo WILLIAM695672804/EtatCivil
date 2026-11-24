@@ -102,6 +102,7 @@ else:
         }
     }
 
+AUTH_USER_MODEL = "comptes.Utilisateur"
 LOGIN_URL = "web:connexion"
 LOGIN_REDIRECT_URL = "web:accueil"
 LOGOUT_REDIRECT_URL = "web:connexion"
