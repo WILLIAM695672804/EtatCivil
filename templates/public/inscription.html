@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block titre %}Créer mon compte{% endblock %}
+{% block corps %}
+<div class="split">
+  {% include "public/_cote.html" %}
+  <main class="volet" id="contenu">
+    <div class="boite">
+      <a href="/connexion/" class="btn discret compact" style="margin-left:-12px"><svg class="i" aria-hidden="true"><use href="#i-retour"/></svg>Connexion</a>
+      <h1 style="margin-top:8px">Créer mon compte</h1>
+      <p class="muted">Votre mot de passe sera généré par le système et affiché à la fin.</p>
+      <div class="stepper-entete">
+        <span class="etape-n"></span>
+        <h2 class="etape-titre" style="margin:2px 0 0"></h2>
+        <div class="progression" aria-hidden="true"><span></span></div>
+      </div>
+      <form id="form-inscription">
+        <section data-etape="0" data-titre="Votre identité">
+          <div class="champ"><label for="nom">Nom</label>
+            <input id="nom" name="nom" autocomplete="family-name" required maxlength="60"></div>
+          <div class="champ"><label for="prenoms">Prénoms</label>
+            <input id="prenoms" name="prenoms" autocomplete="given-name" required maxlength="100"></div>
+          <fieldset class="champ"><legend>Sexe</legend>
+            <div class="choix">
+              <label><input type="radio" name="sexe" value="M" required> Masculin</label>
+              <label><input type="radio" name="sexe" value="F"> Féminin</label>
+            </div></fieldset>
+          <div class="champ"><label for="numero_cni">Numéro de CNI</label>
+            <span class="aide">De 9 à 17 chiffres, sans espace</span>
+            <input id="numero_cni" name="numero_cni" inputmode="numeric" pattern="[0-9]{9,17}" required
+                   data-msg-format="Le numéro de CNI comporte de 9 à 17 chiffres, sans espace ni lettre."></div>
+        </section>
+        <section data-etape="1" data-titre="Votre naissance">
+          <div class="champ"><label for="date_naissance">Date de naissance</label>
+            <input id="date_naissance" name="date_naissance" type="date" required autocomplete="bday"></div>
+          <div class="champ"><label for="lieu_naissance">Lieu de naissance</label>
+            <input id="lieu_naissance" name="lieu_naissance" required maxlength="100"></div>
+          <div class="champ"><label for="nationalite">Nationalité</label>
+            <input id="nationalite" name="nationalite" value="Camerounaise" maxlength="50"></div>
+        </section>
+        <section data-etape="2" data-titre="Vos coordonnées">
+          <div class="champ"><label for="telephone">Téléphone</label>
+            <span class="aide">9 chiffres, par exemple 6 77 12 34 56</span>
+            <input id="telephone" name="telephone" type="tel" inputmode="tel" autocomplete="tel" required
+                   pattern="(\+237)?\s*[26](\s*[0-9]){8}" data-msg-format="Saisissez un numéro camerounais à 9 chiffres."></div>
+          <div class="champ"><label for="email">Adresse e-mail (facultatif)</label>
+            <span class="aide">Vos identifiants vous y seront aussi envoyés</span>
+            <input id="email" name="email" type="email" autocomplete="email"></div>
+          <div class="champ"><label for="profession">Profession (facultatif)</label>
+            <input id="profession" name="profession" autocomplete="organization-title"></div>
+          <div class="champ"><label for="adresse">Domicile (facultatif)</label>
+            <input id="adresse" name="adresse" autocomplete="street-address"></div>
+        </section>
+        <section data-etape="3" data-titre="Récapitulatif" data-recap>
+          <div id="recap"></div>
+        </section>
+        <div class="stepper-nav">
+          <button type="button" class="btn secondaire" data-prec>Précédent</button>
+          <button type="button" class="btn" data-suiv>Suivant</button>
+          <button type="submit" class="btn" data-envoi>Créer mon compte</button>
+        </div>
+      </form>
+    </div>
+  </main>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const form = EC.$("#form-inscription");
+  const fmt = (d) => d ? d.split("-").reverse().join("/") : "—";
+  const bloc = (titre, i, lignes) => `<div class="recap-bloc"><div class="haut"><h3 style="margin:0">${titre}</h3>
+    <button type="button" class="btn discret compact" data-modifier="${i}">Modifier</button></div>
+    <dl class="dl">${lignes.map(([k, v]) => `<dt>${k}</dt><dd>${EC.esc(v || "—")}</dd>`).join("")}</dl></div>`;
+  const stepper = new EC.Stepper(form, {
+    auRecap: (d) => {
+      EC.$("#recap").innerHTML =
+        bloc("Identité", 0, [["Nom", d.nom], ["Prénoms", d.prenoms], ["Sexe", d.sexe === "M" ? "Masculin" : d.sexe === "F" ? "Féminin" : ""], ["CNI", d.numero_cni]]) +
+        bloc("Naissance", 1, [["Né(e) le", fmt(d.date_naissance)], ["À", d.lieu_naissance], ["Nationalité", d.nationalite]]) +
+        bloc("Coordonnées", 2, [["Téléphone", d.telephone], ["E-mail", d.email], ["Profession", d.profession], ["Domicile", d.adresse]]);
+    },
+  });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    EC.effacerErreurs(form);
+    const bouton = EC.$("[data-envoi]", form);
+    try {
+      const r = await EC.soumettre(bouton, () => EC.api("/auth/inscription/", { methode: "POST", corps: EC.lireFormulaire(form) }));
+      // Mot de passe affiché une seule fois, avec un bouton Copier (décision de l'équipe).
+      const html = `<p>Notez ces informations maintenant : le mot de passe ne sera plus affiché.</p>
+        <p class="petit muted" style="margin:0">Identifiant</p>
+        <div class="secret"><code id="s-ident">${EC.esc(r.identifiant)}</code>
+          <button type="button" class="btn secondaire compact" data-copier="${EC.esc(r.identifiant)}">${EC.icone("copier")}Copier</button></div>
+        <p class="petit muted" style="margin:0">Mot de passe</p>
+        <div class="secret"><code>${EC.esc(r.mot_de_passe)}</code>
+          <button type="button" class="btn secondaire compact" data-copier="${EC.esc(r.mot_de_passe)}" data-autofocus>${EC.icone("copier")}Copier</button></div>
+        ${r.email_envoye ? '<p class="petit">Ces identifiants ont aussi été envoyés à votre adresse e-mail.</p>' : ""}`;
+      const promesse = EC.modale({ titre: "Votre compte est créé", html, niveau: "SUCCES",
+        boutons: [{ libelle: "J'ai noté mes identifiants, me connecter", valeur: true }] });
+      document.querySelectorAll("[data-copier]").forEach((b) => b.addEventListener("click", () => EC.copier(b.dataset.copier, b)));
+      await promesse;
+      stepper.effacerBrouillon();
+      location.href = "/connexion/";
+    } catch (err) { EC.afficherErreur(err, form); }
+  });
+})();
+</script>
+{% endblock %}
