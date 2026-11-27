@@ -1,0 +1,44 @@
+{% extends "app.html" %}
+{% block titre %}Mon profil{% endblock %}
+{% block contenu %}
+<h1>Mon profil</h1>
+<div class="deux-col" style="margin-top:16px">
+  <section class="carte"><h2>Identité</h2>
+    <p class="petit muted">Ces informations proviennent de l'état civil. Pour les corriger, adressez-vous au centre.</p>
+    <dl class="dl" id="identite"></dl></section>
+  <section class="carte"><h2>Coordonnées</h2>
+    <form id="form-profil">
+      <div class="champ"><label for="telephone">Téléphone</label><input id="telephone" name="telephone" type="tel" inputmode="tel" autocomplete="tel" required
+        pattern="(\+237)?\s*[26](\s*[0-9]){8}" data-msg-format="Saisissez un numéro camerounais à 9 chiffres."></div>
+      <div class="champ"><label for="email">Adresse e-mail</label><input id="email" name="email" type="email" autocomplete="email"></div>
+      <div class="champ"><label for="profession">Profession</label><input id="profession" name="profession" maxlength="80"></div>
+      <div class="champ"><label for="adresse">Domicile</label><input id="adresse" name="adresse" maxlength="150" autocomplete="street-address"></div>
+      <button class="btn" type="submit">Enregistrer</button>
+    </form></section>
+</div>
+<section class="carte"><button type="button" class="btn secondaire bloc" data-deconnexion><svg class="i" aria-hidden="true"><use href="#i-sortie"/></svg>Se déconnecter</button></section>
+{% endblock %}
+{% block scripts %}
+<script>
+(async () => {
+  const form = EC.$("#form-profil");
+  EC.activerValidationSortie(form);
+  try {
+    const u = await EC.api("/auth/moi/"), p = u.personne;
+    EC.$("#identite").innerHTML = [["Identifiant", u.identifiant], ["Nom", p.nom], ["Prénoms", p.prenoms], ["Sexe", p.sexe === "M" ? "Masculin" : "Féminin"],
+      ["Né(e) le", p.date_naissance], ["À", p.lieu_naissance], ["CNI", p.numero_cni], ["Nationalité", p.nationalite]]
+      .map(([k, v]) => `<dt>${k}</dt><dd>${EC.esc(v || "—")}</dd>`).join("");
+    form.telephone.value = u.telephone; form.email.value = u.email; form.profession.value = p.profession; form.adresse.value = p.adresse;
+  } catch (err) { EC.afficherErreur(err); }
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    EC.effacerErreurs(form);
+    if (!EC.validerChamps(form)) return;
+    try {
+      await EC.soumettre(EC.$("button[type=submit]", form), () => EC.api("/auth/moi/", { methode: "PATCH", corps: EC.lireFormulaire(form) }));
+      EC.toast("Profil mis à jour");
+    } catch (err) { EC.afficherErreur(err, form); }
+  });
+})();
+</script>
+{% endblock %}

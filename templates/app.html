@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block corps %}
+<div class="app{% if bureau %} bureau{% endif %}">
+  <nav class="nav-laterale" aria-label="Navigation principale" id="nav-principale">
+    <a class="marque" href="/" style="margin-bottom:12px;padding:0 6px;visibility:visible">
+      <span class="logo"><svg class="i" aria-hidden="true"><use href="#i-logo"/></svg></span>
+      <span>État civil<small>{{ nom_espace }}</small></span>
+    </a>
+    {% for icone, libelle, url, actif in nav_laterale %}
+      <a href="{{ url }}" {% if actif %}aria-current="page"{% endif %}{% if icone == 'cloche' %} class="lien-notifs"{% endif %}>
+        <svg class="i" aria-hidden="true"><use href="#i-{{ icone }}"/></svg><span style="flex:1">{{ libelle }}</span>
+        {% if icone == 'cloche' %}<span class="pastille" style="position:static" hidden></span>{% endif %}
+      </a>
+    {% endfor %}
+    <div class="profil">
+      <strong>{{ user.nom_affiche }}</strong><br><span class="muted">{{ user.username }}</span>
+      <button type="button" class="btn discret compact bloc" data-deconnexion style="margin-top:8px">
+        <svg class="i" aria-hidden="true"><use href="#i-sortie"/></svg>Se déconnecter</button>
+    </div>
+  </nav>
+  <div class="voile" hidden></div>
+  <div>
+    <header class="entete">
+      <button type="button" class="btn-icone btn-menu" aria-label="Ouvrir le menu" aria-controls="nav-principale" aria-expanded="false">
+        <svg class="i" aria-hidden="true"><use href="#i-menu"/></svg></button>
+      <a class="marque" href="/"><span class="logo"><svg class="i" aria-hidden="true"><use href="#i-logo"/></svg></span>
+        <span>État civil<small>{{ nom_espace }}</small></span></a>
+      <a class="btn-icone lien-notifs" href="/notifications/" aria-label="Notifications">
+        <svg class="i" aria-hidden="true"><use href="#i-cloche"/></svg><span class="pastille" hidden></span></a>
+      {% if user.est_citoyen %}
+      <a class="btn-icone" href="/profil/" aria-label="Mon profil"><svg class="i" aria-hidden="true"><use href="#i-profil"/></svg></a>
+      {% endif %}
+    </header>
+    <main class="contenu" id="contenu" tabindex="-1">{% block contenu %}{% endblock %}</main>
+  </div>
+  {% if nav_bas %}
+  <nav class="nav-bas" aria-label="Navigation rapide">
+    {% for icone, libelle, url, actif in nav_bas %}
+      <a href="{{ url }}" {% if actif %}aria-current="page"{% endif %}{% if icone == 'cloche' %} class="lien-notifs" style="position:relative"{% endif %}>
+        <svg class="i" aria-hidden="true"><use href="#i-{{ icone }}"/></svg>{{ libelle }}
+        {% if icone == 'cloche' %}<span class="pastille" style="right:14px" hidden></span>{% endif %}</a>
+    {% endfor %}
+  </nav>
+  {% endif %}
+</div>
+{% endblock %}
