@@ -1,2 +1,38 @@
+"""Navigation adaptative selon le rôle (et les permissions de l'agent, RG11)."""
+from apps.comptes.models import CodePermission
+
+NAV_CITOYEN = [
+    ("accueil", "Accueil", "/accueil/"),
+    ("cloche", "Notifications", "/notifications/"),
+]
+NAV_CITOYEN_LATERAL = [e for e in NAV_CITOYEN if e[0] != "cloche"] + [
+    ("cloche", "Notifications", "/notifications/"),
+    ("profil", "Mon profil", "/profil/"),
+]
+
+
 def navigation(request):
-    return {}
+    u = getattr(request, "user", None)
+    if not u or not u.is_authenticated:
+        return {}
+    if u.est_citoyen:
+        bas, laterale, espace = NAV_CITOYEN, NAV_CITOYEN_LATERAL, "Espace citoyen"
+    elif u.est_agent:
+        laterale = []
+        laterale.append(("cloche", "Notifications", "/notifications/"))
+        bas, espace = [], "Espace agent"
+    else:
+        laterale = [("cloche", "Notifications", "/notifications/")]
+        bas, espace = [], "Super administration"
+    chemin = request.path
+
+    def actif(url):
+        racines = {"/accueil/", "/agent/", "/administration/"}
+        return chemin == url if url in racines else chemin.startswith(url)
+
+    return {
+        "nav_bas": [(i, l, url, actif(url)) for i, l, url in bas],
+        "nav_laterale": [(i, l, url, actif(url)) for i, l, url in laterale],
+        "nom_espace": espace,
+        "bureau": not u.est_citoyen,
+    }

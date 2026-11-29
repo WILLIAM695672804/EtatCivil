@@ -1,0 +1,50 @@
+{% extends "app.html" %}
+{% block titre %}Notifications{% endblock %}
+{% block contenu %}
+<div class="entete-page">
+  <div><h1>Notifications</h1><p class="muted" style="margin:0">Retrouvez ici tous les messages affichés, même ceux fermés par erreur.</p></div>
+  <button type="button" class="btn secondaire" id="tout-lire">Tout marquer comme lu</button>
+</div>
+<div class="choix" role="radiogroup" aria-label="Filtre" style="grid-template-columns:1fr 1fr;max-width:360px;margin-bottom:14px">
+  <label><input type="radio" name="filtre" value="" checked> Toutes</label>
+  <label><input type="radio" name="filtre" value="1"> Non lues</label>
+</div>
+<section class="carte"><ul class="liste" id="liste" aria-live="polite"><li class="squelette" style="height:56px"></li></ul></section>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const { esc, icone, api } = EC;
+  const ic = { SUCCES: "ok", ERREUR: "alerte", ALERTE: "alerte", INFO: "info" };
+  async function charger() {
+    const filtre = EC.$('[name="filtre"]:checked').value;
+    try {
+      const notifs = await api("/notifications/" + (filtre ? "?non_lues=1" : ""));
+      EC.$("#liste").innerHTML = notifs.length ? notifs.map((n) => `<li class="ligne" style="${n.lue ? "" : "background:#faf9ff"}">
+        <span class="modale-icone ${n.niveau}" style="margin:0;width:40px;height:40px">${icone(ic[n.niveau])}</span>
+        <span class="corps"><span class="titre">${n.lue ? "" : '<span class="sr-only">Non lue : </span>'}${esc(n.titre)}</span>
+          <span class="sous" style="display:block">${esc(n.message)}</span>
+          <span class="petit muted">${esc(n.date)}${n.affichage === "MODALE" ? " · affichée en fenêtre" : ""}</span></span>
+        <span style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
+          ${n.lien ? `<a class="btn discret compact" href="${esc(n.lien)}" data-lire="${n.id}">Voir</a>` : ""}
+          ${n.lue ? "" : `<button type="button" class="btn discret compact" data-marquer="${n.id}">Marquer comme lue</button>`}</span></li>`).join("")
+        : `<li class="vide">Aucune notification.</li>`;
+    } catch (err) { EC.afficherErreur(err); }
+  }
+  EC.$("#liste").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-marquer], [data-lire]");
+    if (!b) return;
+    const id = b.dataset.marquer || b.dataset.lire;
+    if (b.dataset.lire) { api(`/notifications/${id}/lue/`, { methode: "POST" }).catch(() => {}); return; }
+    await api(`/notifications/${id}/lue/`, { methode: "POST" });
+    EC.rafraichirCloche(); charger();
+  });
+  EC.$("#tout-lire").addEventListener("click", async () => {
+    await api("/notifications/tout-lire/", { methode: "POST" });
+    EC.rafraichirCloche(); charger();
+  });
+  document.querySelectorAll('[name="filtre"]').forEach((r) => r.addEventListener("change", charger));
+  charger();
+})();
+</script>
+{% endblock %}

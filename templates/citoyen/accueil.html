@@ -1,0 +1,58 @@
+{% extends "app.html" %}
+{% block titre %}Accueil{% endblock %}
+{% block contenu %}
+<div class="entete-page">
+  <div><p class="muted" style="margin:0">Bonjour,</p><h1>{{ user.personne.prenoms|default:user.nom_affiche }}</h1></div>
+  <a class="btn" href="/demandes/nouvelle/"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Nouvelle demande</a>
+</div>
+<div class="compteurs" id="compteurs" style="margin-bottom:16px">
+  <a class="compteur" href="/demandes/"><span class="n" id="n-cours">–</span><span class="l">Demandes en cours</span></a>
+  <a class="compteur" href="/rendez-vous/"><span class="n" id="n-rdv">–</span><span class="l">Rendez-vous à venir</span></a>
+  <a class="compteur" href="/actes/"><span class="n" id="n-actes">–</span><span class="l">Actes disponibles</span></a>
+  <a class="compteur" href="/situation-matrimoniale/"><span class="n" style="font-size:18px;padding:6px 0" id="situation">–</span><span class="l">Situation matrimoniale</span></a>
+</div>
+<div class="deux-col">
+  <section class="carte" aria-labelledby="t-dem">
+    <div class="entete-page" style="margin:0"><h2 id="t-dem">Mes dernières demandes</h2><a href="/demandes/" class="petit">Tout voir</a></div>
+    <ul class="liste" id="dernieres"><li class="squelette" style="height:48px"></li></ul>
+  </section>
+  <section class="carte" aria-labelledby="t-rdv">
+    <div class="entete-page" style="margin:0"><h2 id="t-rdv">Prochain rendez-vous</h2><a href="/rendez-vous/" class="petit">Gérer</a></div>
+    <div id="prochain-rdv"><div class="squelette" style="height:48px"></div></div>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(async () => {
+  const { api, esc, badge, icone } = EC;
+  const ligneDemande = (d) => `<li><a class="ligne" href="/demandes/${esc(d.reference)}/">
+    ${icone(d.type_acte === "MARIAGE" ? "anneaux" : "bebe")}
+    <span class="corps"><span class="titre">${esc(d.libelle)}</span><span class="sous" style="display:block">${esc(d.reference)} · ${esc(d.date_depot.split(" ")[0])}</span></span>
+    ${badge(d.statut, d.statut_libelle)}</a></li>`;
+  // Chaque section se charge indépendamment : si un service n'est pas disponible, sa carte est masquée.
+  const charger = (url) => api(url).catch(() => null);
+  const [demandes, rdv, actes, situation] = await Promise.all([
+    charger("/demandes/"), charger("/rendez-vous/"), charger("/actes/"), charger("/situation-matrimoniale/")]);
+  const masquer = (id) => { EC.$(id).closest(".compteur").hidden = true; };
+  const enCours = demandes ? demandes.results.filter((d) => !["ACTE_DISPONIBLE", "REJETEE"].includes(d.statut)) : [];
+  if (demandes) {
+    EC.$("#n-cours").textContent = enCours.length;
+    EC.$("#dernieres").innerHTML = demandes.results.length
+      ? demandes.results.slice(0, 4).map(ligneDemande).join("")
+      : `<li class="vide">Aucune demande pour l'instant.<br><a href="/demandes/nouvelle/">Faire ma première demande</a></li>`;
+  } else { masquer("#n-cours"); EC.$("#dernieres").closest("section").hidden = true; }
+  if (rdv) {
+    const aVenir = rdv.filter((r) => ["PLANIFIE", "CONFIRME"].includes(r.statut));
+    EC.$("#n-rdv").textContent = aVenir.length;
+    const r = aVenir[0];
+    EC.$("#prochain-rdv").innerHTML = r
+      ? `<div class="ligne">${icone("rdv")}<span class="corps"><span class="titre">${esc(r.creneau.date)} à ${esc(r.creneau.heure_debut.slice(0, 5))}</span>
+         <span class="sous" style="display:block">${esc(r.creneau.centre)} · ${esc(r.reference_demande)}</span></span>${badge(r.statut, r.statut_libelle)}</div>`
+      : `<p class="vide">Aucun rendez-vous à venir.</p>${enCours.length ? '<a class="btn secondaire bloc" href="/rendez-vous/">Prendre rendez-vous</a>' : ""}`;
+  } else { masquer("#n-rdv"); EC.$("#prochain-rdv").closest("section").hidden = true; }
+  if (actes) EC.$("#n-actes").textContent = actes.length; else masquer("#n-actes");
+  if (situation) EC.$("#situation").textContent = situation.situation_libelle; else masquer("#situation");
+})();
+</script>
+{% endblock %}
