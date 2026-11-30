@@ -1,0 +1,20 @@
+{% extends "app.html" %}
+{% block titre %}Nouvelle demande{% endblock %}
+{% block contenu %}
+<h1>Nouvelle demande</h1>
+<p class="muted">Quel acte souhaitez-vous faire établir ?</p>
+<div class="deux-col" style="margin-top:16px">
+  <a class="carte ligne" href="/demandes/naissance/" style="border-bottom:1px solid var(--bord)">
+    <span class="modale-icone" style="margin:0"><svg class="i" aria-hidden="true"><use href="#i-bebe"/></svg></span>
+    <span class="corps"><span class="titre">Acte de naissance</span><span class="sous" style="display:block">Pour votre enfant : informations sur l'enfant et ses parents.</span></span>
+    <svg class="i" aria-hidden="true"><use href="#i-fleche"/></svg></a>
+  <a class="carte ligne" href="/demandes/mariage/" style="border-bottom:1px solid var(--bord)">
+    <span class="modale-icone" style="margin:0"><svg class="i" aria-hidden="true"><use href="#i-anneaux"/></svg></span>
+    <span class="corps"><span class="titre">Acte de mariage</span><span class="sous" style="display:block">Informations sur les deux futurs époux et le régime matrimonial.</span></span>
+    <svg class="i" aria-hidden="true"><use href="#i-fleche"/></svg></a>
+</div>
+<div class="encadre" style="margin-top:16px">
+  <strong>Bon à savoir</strong>
+  <p class="petit" style="margin:4px 0 0">Après l'enregistrement, prenez rendez-vous : les formalités administratives et financières se font en personne au centre d'état civil. L'application ne gère aucun paiement.</p>
+</div>
+{% endblock %}

@@ -1,0 +1,49 @@
+{% extends "app.html" %}
+{% block titre %}Demande {{ reference }}{% endblock %}
+{% block contenu %}
+<a href="/demandes/" class="btn discret compact" style="margin-left:-12px"><svg class="i" aria-hidden="true"><use href="#i-retour"/></svg>Mes demandes</a>
+<div id="detail" data-reference="{{ reference }}"><div class="squelette" style="height:120px;margin-top:12px"></div></div>
+{% endblock %}
+{% block scripts %}
+<script>
+(async () => {
+  const { esc, badge, icone } = EC;
+  const ref = EC.$("#detail").dataset.reference;
+  const pers = (p) => p ? `${esc(p.prenoms)} ${esc(p.nom)}` : "Non déclaré";
+  try {
+    const d = await EC.api(`/demandes/${encodeURIComponent(ref)}/`);
+    const det = d.details;
+    const infos = d.type_acte === "NAISSANCE"
+      ? [["Enfant", pers(det.enfant)], ["Né(e) le", `${esc(det.enfant.date_naissance)} à ${esc(det.enfant.lieu_naissance)}`],
+         ["Père", pers(det.pere)], ["Mère", pers(det.mere)], ["Centre", esc(det.centre_etat_civil)]]
+      : [["Époux", pers(det.epoux)], ["Épouse", pers(det.epouse)], ["Régime", esc(det.regime)],
+         ["Célébration prévue", `${esc(det.date_celebration_prevue)}, ${esc(det.lieu_celebration)}`]];
+    const rdvActif = d.rendez_vous.find((r) => ["PLANIFIE", "CONFIRME"].includes(r.statut));
+    const peutRdv = ["ENREGISTREE", "FORMALITES_A_FAIRE", "EN_VERIFICATION"].includes(d.statut) && !rdvActif;
+    EC.$("#detail").innerHTML = `
+      <div class="entete-page" style="margin-top:8px">
+        <div><p class="muted" style="margin:0">${esc(d.reference)}</p><h1>${esc(d.libelle)}</h1></div>${badge(d.statut, d.statut_libelle)}
+      </div>
+      ${d.statut === "REJETEE" ? `<div class="encadre alerte" role="alert" style="margin-bottom:14px"><strong>Demande rejetée</strong><p class="petit" style="margin:4px 0 0">Motif : ${esc(d.motif_rejet)}</p></div>` : ""}
+      ${d.acte ? `<div class="encadre" style="margin-bottom:14px"><strong>Votre acte est disponible</strong>
+         <div class="actions" style="margin-top:8px"><a class="btn" href="/actes/${esc(d.acte.numero_acte)}/">${icone("actes")}Voir l'acte</a></div></div>` : ""}
+      ${peutRdv ? `<div class="encadre" style="margin-bottom:14px"><strong>Prochaine étape</strong>
+         <p class="petit" style="margin:4px 0 8px">Prenez rendez-vous pour effectuer les formalités administratives et financières au centre.</p>
+         <a class="btn" href="/rendez-vous/?demande=${esc(d.reference)}">${icone("rdv")}Prendre rendez-vous</a></div>` : ""}
+      <div class="deux-col">
+        <section class="carte"><h2>Informations</h2><dl class="dl">${infos.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
+          ${rdvActif ? `<h3 style="margin-top:16px">Rendez-vous</h3><p>${esc(rdvActif.date)} à ${esc(rdvActif.heure)} · ${esc(rdvActif.centre)} ${badge(rdvActif.statut, rdvActif.statut_libelle)}</p>` : ""}
+        </section>
+        <section class="carte"><h2>Suivi de la demande</h2>
+          <ol class="frise">${d.historique.slice().reverse().map((h) => `<li><span class="pt"></span>
+            <strong>${esc(h.statut_libelle)}</strong><div class="petit muted">${esc(h.date)}</div>
+            ${h.commentaire ? `<div class="petit">${esc(h.commentaire)}</div>` : ""}</li>`).join("")}</ol>
+        </section>
+      </div>`;
+  } catch (err) {
+    if (err.statut === 404) EC.$("#detail").innerHTML = `<p class="vide">Cette demande est introuvable.</p>`;
+    else EC.afficherErreur(err);
+  }
+})();
+</script>
+{% endblock %}
