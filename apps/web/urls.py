@@ -16,5 +16,6 @@ urlpatterns = [
     path("demandes/naissance/", page("citoyen/demande_naissance.html", C), name="demande_naissance"),
     path("demandes/mariage/", page("citoyen/demande_mariage.html", C), name="demande_mariage"),
     path("demandes/<str:reference>/", page("citoyen/demande_detail.html", C), name="demande_detail"),
+    path("rendez-vous/", page("citoyen/rendez_vous.html", C), name="rendez_vous"),
     path("profil/", page("citoyen/profil.html", C), name="profil"),
 ]

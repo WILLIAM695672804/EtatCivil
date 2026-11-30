@@ -1,0 +1,115 @@
+{% extends "app.html" %}
+{% load static %}
+{% block titre %}Rendez-vous{% endblock %}
+{% block contenu %}
+<h1>Rendez-vous</h1>
+<p class="muted">Les formalités administratives et financières se font en personne au centre d'état civil.</p>
+<div class="deux-col" style="margin-top:16px">
+  <section class="carte" aria-labelledby="t-prise">
+    <h2 id="t-prise">Prendre rendez-vous</h2>
+    <div id="pas-de-demande" class="vide" hidden>Aucune demande n'attend de rendez-vous.<br><a href="/demandes/nouvelle/">Faire une demande</a></div>
+    <div id="zone-prise">
+      {% include "citoyen/_stepper_entete.html" %}
+      <form id="form-rdv">
+        <section data-etape="0" data-titre="Choisir une date">
+          <div class="champ"><label for="demande">Demande concernée</label><select id="demande" name="reference_demande" required></select></div>
+          <fieldset class="champ"><legend>Date</legend><div class="choix" id="dates"></div>
+            <p class="aide" id="aucune-date" hidden>Aucun créneau n'est ouvert pour le moment. Revenez plus tard.</p></fieldset>
+        </section>
+        <section data-etape="1" data-titre="Choisir un créneau">
+          <fieldset class="champ"><legend id="legende-creneaux">Créneau</legend><div class="choix" id="creneaux"></div></fieldset>
+        </section>
+        <section data-etape="2" data-titre="Confirmation" data-recap><div id="recap"></div></section>
+        <div class="stepper-nav">
+          <button type="button" class="btn secondaire" data-prec>Précédent</button>
+          <button type="button" class="btn" data-suiv>Suivant</button>
+          <button type="submit" class="btn" data-envoi>Confirmer le rendez-vous</button>
+        </div>
+      </form>
+    </div>
+  </section>
+  <section class="carte" aria-labelledby="t-mes"><h2 id="t-mes">Mes rendez-vous</h2><ul class="liste" id="mes-rdv"></ul></section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'js/formulaires.js' %}"></script>
+<script>
+(async () => {
+  const { esc, badge, icone, api } = EC;
+  const form = EC.$("#form-rdv");
+  let creneaux = [];
+  const jour = (iso) => new Date(iso + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+
+  async function chargerMesRdv() {
+    const rdv = await api("/rendez-vous/");
+    EC.$("#mes-rdv").innerHTML = rdv.length ? rdv.map((r) => `<li class="ligne">${icone("rdv")}
+      <span class="corps"><span class="titre">${esc(r.creneau.date)} à ${esc(r.creneau.heure_debut.slice(0, 5))}</span>
+      <span class="sous" style="display:block">${esc(r.libelle_demande)} · ${esc(r.reference_demande)}<br>${esc(r.creneau.centre)}</span></span>
+      <span style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">${badge(r.statut, r.statut_libelle)}
+      ${["PLANIFIE", "CONFIRME"].includes(r.statut) ? `<button class="btn discret compact" data-annuler="${r.id}">Annuler</button>` : ""}</span></li>`).join("")
+      : `<li class="vide">Aucun rendez-vous.</li>`;
+  }
+  EC.$("#mes-rdv").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-annuler]");
+    if (!b) return;
+    if (!(await EC.confirmer("Annuler ce rendez-vous ?", "Le créneau sera libéré pour d'autres personnes.", "Annuler le rendez-vous", true))) return;
+    try {
+      await api(`/rendez-vous/${b.dataset.annuler}/annuler/`, { methode: "POST" });
+      EC.toast("Rendez-vous annulé", "Vous pouvez en reprendre un autre.");
+      await Promise.all([chargerMesRdv(), chargerDemandes()]);
+    } catch (err) { EC.afficherErreur(err); }
+  });
+
+  async function chargerDemandes() {
+    const [demandes, rdv] = await Promise.all([api("/demandes/"), api("/rendez-vous/")]);
+    const avecRdv = new Set(rdv.filter((r) => ["PLANIFIE", "CONFIRME"].includes(r.statut)).map((r) => r.reference_demande));
+    const eligibles = demandes.results.filter((d) => ["ENREGISTREE", "FORMALITES_A_FAIRE", "EN_VERIFICATION"].includes(d.statut) && !avecRdv.has(d.reference));
+    EC.$("#pas-de-demande").hidden = eligibles.length > 0;
+    EC.$("#zone-prise").hidden = eligibles.length === 0;
+    const choisie = new URLSearchParams(location.search).get("demande");
+    EC.$("#demande").innerHTML = eligibles.map((d) => `<option value="${esc(d.reference)}" ${d.reference === choisie ? "selected" : ""}>${esc(d.reference)} – ${esc(d.libelle)}</option>`).join("");
+  }
+
+  async function chargerCreneaux() {
+    creneaux = await api("/creneaux/");
+    const dates = [...new Set(creneaux.map((c) => c.date_iso))];
+    EC.$("#aucune-date").hidden = dates.length > 0;
+    EC.$("#dates").innerHTML = dates.map((d, i) => `<label><input type="radio" name="_date" value="${d}" ${i === 0 ? "required" : ""}>
+      <span style="flex:1;text-transform:capitalize">${esc(jour(d))}</span><span class="petit muted">${creneaux.filter((c) => c.date_iso === d).length} créneau(x)</span></label>`).join("");
+  }
+
+  const stepper = new EC.Stepper(form, {
+    auChangement: (i) => {
+      if (i !== 1) return;
+      const d = EC.$('[name="_date"]:checked').value;
+      EC.$("#legende-creneaux").textContent = "Créneaux du " + jour(d);
+      EC.$("#creneaux").innerHTML = creneaux.filter((c) => c.date_iso === d).map((c, k) => `<label>
+        <input type="radio" name="creneau" value="${c.id}" ${k === 0 ? "required" : ""}>
+        <span style="flex:1"><strong>${esc(c.heure_debut.slice(0, 5))} – ${esc(c.heure_fin.slice(0, 5))}</strong><br><span class="petit muted">${esc(c.centre)}</span></span>
+        <span class="petit">${c.places_restantes} place(s)</span></label>`).join("");
+    },
+    auRecap: (v) => {
+      const c = creneaux.find((x) => String(x.id) === v.creneau);
+      EC.$("#recap").innerHTML = Formulaires.blocRecap("Votre rendez-vous", 0, [
+        ["Demande", EC.$("#demande").selectedOptions[0].textContent], ["Date", jour(c.date_iso)],
+        ["Heure", `${c.heure_debut.slice(0, 5)} – ${c.heure_fin.slice(0, 5)}`], ["Lieu", c.centre]]) +
+        `<p class="petit muted">Présentez-vous avec votre CNI et les pièces demandées par le centre.</p>`;
+    },
+  });
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const v = EC.lireFormulaire(form);
+    try {
+      await EC.soumettre(EC.$("[data-envoi]", form), () => api("/rendez-vous/", { methode: "POST",
+        corps: { reference_demande: v.reference_demande, creneau: +v.creneau } }));
+      EC.toast("Rendez-vous enregistré", "Vous le retrouvez dans « Mes rendez-vous ».");
+      stepper.aller(0, false);
+      await Promise.all([chargerMesRdv(), chargerDemandes(), chargerCreneaux()]);
+    } catch (err) { EC.afficherErreur(err, form); await chargerCreneaux(); }
+  });
+
+  try { await Promise.all([chargerMesRdv(), chargerDemandes(), chargerCreneaux()]); } catch (err) { EC.afficherErreur(err); }
+})();
+</script>
+{% endblock %}
