@@ -3,6 +3,8 @@ from apps.comptes.models import CodePermission
 
 NAV_CITOYEN = [
     ("accueil", "Accueil", "/accueil/"),
+    ("demandes", "Demandes", "/demandes/"),
+    ("rdv", "Rendez-vous", "/rendez-vous/"),
     ("cloche", "Notifications", "/notifications/"),
 ]
 NAV_CITOYEN_LATERAL = [e for e in NAV_CITOYEN if e[0] != "cloche"] + [
