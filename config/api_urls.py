@@ -4,6 +4,7 @@ from django.urls import path
 from apps.comptes import api as comptes
 from apps.notifications import api as notifications
 from apps.registre import api as registre
+from apps.rendezvous import api as rdv
 
 urlpatterns = [
     # Authentification et profil
@@ -18,6 +19,12 @@ urlpatterns = [
     path("demandes/mariage/", registre.demande_mariage),
     path("demandes/<str:reference>/", registre.demande_detail),
     path("demandes/<str:reference>/statut/", registre.demande_statut),
+    # Rendez-vous
+    path("creneaux/", rdv.creneaux),
+    path("creneaux/generer/", rdv.generer_creneaux),
+    path("rendez-vous/", rdv.rendez_vous),
+    path("rendez-vous/<int:pk>/annuler/", rdv.annuler),
+    path("rendez-vous/<int:pk>/statut/", rdv.statut),
     # Notifications
     path("notifications/", notifications.notifications),
     path("notifications/compteur/", notifications.compteur),
