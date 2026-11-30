@@ -1,0 +1,40 @@
+{% extends "app.html" %}
+{% block titre %}Mes demandes{% endblock %}
+{% block contenu %}
+<div class="entete-page">
+  <h1>Mes demandes</h1>
+  <a class="btn" href="/demandes/nouvelle/"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Nouvelle demande</a>
+</div>
+<div class="barre-filtres" role="search">
+  <div class="champ"><label for="f-statut">Statut</label>
+    <select id="f-statut"><option value="">Tous</option></select></div>
+  <div class="champ"><label for="f-type">Type d'acte</label>
+    <select id="f-type"><option value="">Tous</option><option value="NAISSANCE">Naissance</option><option value="MARIAGE">Mariage</option></select></div>
+</div>
+<section class="carte"><ul class="liste" id="liste" aria-live="polite"><li class="squelette" style="height:56px"></li></ul></section>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const STATUTS = { ENREGISTREE: "Enregistrée", FORMALITES_A_FAIRE: "Formalités à faire", EN_VERIFICATION: "En vérification",
+    VALIDEE: "Validée", ACTE_DISPONIBLE: "Acte disponible", REJETEE: "Rejetée" };
+  const sel = EC.$("#f-statut");
+  sel.insertAdjacentHTML("beforeend", Object.entries(STATUTS).map(([k, v]) => `<option value="${k}">${v}</option>`).join(""));
+  async function charger() {
+    const p = new URLSearchParams({ statut: sel.value, type: EC.$("#f-type").value });
+    try {
+      const r = await EC.api("/demandes/?" + p);
+      EC.$("#liste").innerHTML = r.results.length ? r.results.map((d) => `<li><a class="ligne" href="/demandes/${EC.esc(d.reference)}/">
+        ${EC.icone(d.type_acte === "MARIAGE" ? "anneaux" : "bebe")}
+        <span class="corps"><span class="titre">${EC.esc(d.libelle)}</span>
+        <span class="sous" style="display:block">${EC.esc(d.reference)} · déposée le ${EC.esc(d.date_depot.split(" ")[0])}</span></span>
+        ${EC.badge(d.statut, d.statut_libelle)}</a></li>`).join("")
+        : `<li class="vide">Aucune demande ne correspond.</li>`;
+    } catch (err) { EC.afficherErreur(err); }
+  }
+  sel.addEventListener("change", charger);
+  EC.$("#f-type").addEventListener("change", charger);
+  charger();
+})();
+</script>
+{% endblock %}
