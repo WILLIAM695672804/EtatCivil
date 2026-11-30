@@ -1,0 +1,116 @@
+{% extends "app.html" %}
+{% load static %}
+{% block titre %}Demande d'acte de naissance{% endblock %}
+{% block contenu %}
+<a href="/demandes/nouvelle/" class="btn discret compact" style="margin-left:-12px"><svg class="i" aria-hidden="true"><use href="#i-retour"/></svg>Retour</a>
+<h1 style="margin-top:6px">Demande d'acte de naissance</h1>
+<p class="muted" id="info-brouillon" hidden>Nous avons repris le brouillon que vous aviez commencé.</p>
+<div class="stepper-grille" style="margin-top:12px">
+  <ol class="etapes-liste" aria-label="Étapes"></ol>
+  <div>
+    {% include "citoyen/_stepper_entete.html" %}
+    <form id="form-naissance">
+      <section data-etape="0" data-titre="L'enfant">
+        <div class="grille-2">
+          <div class="champ"><label for="e-nom">Nom de l'enfant</label><input id="e-nom" name="enfant.nom" required maxlength="60"></div>
+          <div class="champ"><label for="e-prenoms">Prénoms</label><input id="e-prenoms" name="enfant.prenoms" required maxlength="100"></div>
+          <div class="champ"><label for="e-sexe">Sexe</label>
+            <select id="e-sexe" name="enfant.sexe" required><option value="">Choisir…</option><option value="M">Masculin</option><option value="F">Féminin</option></select></div>
+          <div class="champ"><label for="e-dn">Date de naissance</label><input id="e-dn" name="enfant.date_naissance" type="date" required></div>
+          <div class="champ"><label for="e-hn">Heure de naissance (facultatif)</label><input id="e-hn" name="enfant.heure_naissance" type="time" data-vide="null"></div>
+          <div class="champ"><label for="e-ln">Lieu de naissance</label>
+            <span class="aide">Maternité, hôpital ou ville</span><input id="e-ln" name="enfant.lieu_naissance" required maxlength="100"></div>
+        </div>
+      </section>
+      <section data-etape="1" data-titre="Le père">
+        <div class="choix" style="margin-bottom:18px">
+          <label><input type="radio" name="_pere_mode" value="moi"> Je suis le père</label>
+          <label><input type="radio" name="_pere_mode" value="autre" checked> Saisir l'identité du père</label>
+          <label><input type="radio" name="_pere_mode" value="aucun"> Père non déclaré</label>
+        </div>
+        <div data-bloc="pere"></div>
+      </section>
+      <section data-etape="2" data-titre="La mère">
+        <div class="choix" style="margin-bottom:18px">
+          <label><input type="radio" name="_mere_mode" value="moi"> Je suis la mère</label>
+          <label><input type="radio" name="_mere_mode" value="autre" checked> Saisir l'identité de la mère</label>
+          <label><input type="radio" name="_mere_mode" value="aucun"> Mère non déclarée</label>
+        </div>
+        <div data-bloc="mere"></div>
+      </section>
+      <section data-etape="3" data-titre="Autres informations">
+        <div class="champ"><label for="centre">Centre d'état civil</label>
+          <input id="centre" name="centre_etat_civil" value="Centre d'état civil de Douala Ier" maxlength="100"></div>
+        <div class="champ"><label for="commentaire">Informations complémentaires (facultatif)</label>
+          <textarea id="commentaire" name="commentaire" maxlength="1000"></textarea></div>
+      </section>
+      <section data-etape="4" data-titre="Récapitulatif" data-recap><div id="recap"></div>
+        <p class="petit muted">En envoyant, vous certifiez l'exactitude de ces informations.</p></section>
+      <input type="hidden" name="declarant_lien" value="AUTRE">
+      <div class="stepper-nav">
+        <button type="button" class="btn secondaire" data-prec>Précédent</button>
+        <button type="button" class="btn" data-suiv>Suivant</button>
+        <button type="submit" class="btn" data-envoi>Enregistrer la demande</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'js/formulaires.js' %}"></script>
+<script>
+(async () => {
+  const F = Formulaires, form = EC.$("#form-naissance");
+  EC.$('[data-bloc="pere"]').innerHTML = F.blocPersonne("pere", { sexe: "M" });
+  EC.$('[data-bloc="mere"]').innerHTML = F.blocPersonne("mere", { sexe: "F" });
+  let moi = null;
+  try { moi = (await EC.api("/auth/moi/")).personne; } catch (e) { EC.afficherErreur(e); }
+  const optionMoi = moi.sexe === "M" ? "pere" : "mere";
+  EC.$(`[name="_${optionMoi === "pere" ? "mere" : "pere"}_mode"][value="moi"]`).closest("label").remove();
+
+  function appliquerMode(p) {
+    const mode = EC.$(`[name="_${p}_mode"]:checked`).value;
+    const bloc = EC.$(`[data-bloc="${p}"]`);
+    bloc.hidden = mode === "aucun";
+    bloc.querySelectorAll("input, select").forEach((el) => (el.disabled = mode === "aucun"));
+    if (mode === "moi") F.remplirAvecMoi(form, p, moi);
+    else if (bloc.querySelector('[name$=".id"]').value) F.viderBloc(form, p);
+    const lien = EC.$('[name="_pere_mode"]:checked').value === "moi" ? "PERE" : EC.$('[name="_mere_mode"]:checked').value === "moi" ? "MERE" : "AUTRE";
+    EC.$('[name="declarant_lien"]').value = lien;
+  }
+  const stepper = new EC.Stepper(form, {
+    cleBrouillon: "brouillon-naissance",
+    auRecap: (d) => {
+      const e = d.enfant || {};
+      EC.$("#recap").innerHTML =
+        F.blocRecap("L'enfant", 0, [["Nom", e.nom], ["Prénoms", e.prenoms], ["Sexe", e.sexe === "M" ? "Masculin" : "Féminin"],
+          ["Né(e) le", F.date(e.date_naissance) + (e.heure_naissance ? " à " + e.heure_naissance : "")], ["À", e.lieu_naissance]]) +
+        F.blocRecap("Le père", 1, F.recapPersonne(d.pere)) +
+        F.blocRecap("La mère", 2, F.recapPersonne(d.mere)) +
+        F.blocRecap("Autres informations", 3, [["Centre", d.centre_etat_civil], ["Complément", d.commentaire]]);
+    },
+  });
+  if (stepper.brouillonRestaure) EC.$("#info-brouillon").hidden = false;
+  ["pere", "mere"].forEach((p) => {
+    form.querySelectorAll(`[name="_${p}_mode"]`).forEach((r) => r.addEventListener("change", () => appliquerMode(p)));
+    if (!EC.$(`[name="_${p}_mode"]:checked`)) EC.$(`[name="_${p}_mode"][value="autre"]`).checked = true;
+  });
+  if (!stepper.brouillonRestaure) EC.$(`[name="_${optionMoi}_mode"][value="moi"]`).checked = true;
+  appliquerMode("pere"); appliquerMode("mere");
+
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    EC.effacerErreurs(form);
+    const d = EC.lireFormulaire(form);
+    delete d._pere_mode; delete d._mere_mode;
+    F.nettoyer(d);
+    try {
+      const r = await EC.soumettre(EC.$("[data-envoi]", form), () => EC.api("/demandes/naissance/", { methode: "POST", corps: d }));
+      stepper.effacerBrouillon();
+      EC.toastApresRedirection("Demande enregistrée", `Référence ${r.reference}. Prenez rendez-vous pour les formalités.`, "/rendez-vous/");
+      location.href = `/demandes/${r.reference}/`;
+    } catch (err) { EC.afficherErreur(err, form); }
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,83 @@
+{% extends "app.html" %}
+{% load static %}
+{% block titre %}Demande d'acte de mariage{% endblock %}
+{% block contenu %}
+<a href="/demandes/nouvelle/" class="btn discret compact" style="margin-left:-12px"><svg class="i" aria-hidden="true"><use href="#i-retour"/></svg>Retour</a>
+<h1 style="margin-top:6px">Demande d'acte de mariage</h1>
+<p class="muted" id="info-brouillon" hidden>Nous avons repris le brouillon que vous aviez commencé.</p>
+<div class="stepper-grille" style="margin-top:12px">
+  <ol class="etapes-liste" aria-label="Étapes"></ol>
+  <div>
+    {% include "citoyen/_stepper_entete.html" %}
+    <form id="form-mariage">
+      <section data-etape="0" data-titre="L'époux"><p class="muted petit" data-moi="epoux" hidden>Vos informations sont reprises de votre profil.</p><div data-bloc="epoux"></div></section>
+      <section data-etape="1" data-titre="L'épouse"><p class="muted petit" data-moi="epouse" hidden>Vos informations sont reprises de votre profil.</p><div data-bloc="epouse"></div></section>
+      <section data-etape="2" data-titre="Régime et célébration">
+        <fieldset class="champ"><legend>Régime matrimonial</legend>
+          <div class="choix">
+            <label><input type="radio" name="regime" value="MONOGAMIE" required> Monogamie</label>
+            <label><input type="radio" name="regime" value="POLYGAMIE"> Polygamie</label>
+          </div>
+          <span class="aide">Le système vérifie la situation matrimoniale des deux futurs époux à l'envoi.</span>
+        </fieldset>
+        <div class="grille-2">
+          <div class="champ"><label for="dcp">Date de célébration prévue</label><input id="dcp" name="date_celebration_prevue" type="date" required></div>
+          <div class="champ"><label for="lieu">Lieu de célébration</label><input id="lieu" name="lieu_celebration" value="Centre d'état civil de Douala Ier" maxlength="100"></div>
+        </div>
+        <div class="champ"><label for="commentaire">Informations complémentaires (facultatif)</label>
+          <textarea id="commentaire" name="commentaire" maxlength="1000"></textarea></div>
+      </section>
+      <section data-etape="3" data-titre="Récapitulatif" data-recap><div id="recap"></div>
+        <p class="petit muted">En envoyant, vous certifiez l'exactitude de ces informations.</p></section>
+      <div class="stepper-nav">
+        <button type="button" class="btn secondaire" data-prec>Précédent</button>
+        <button type="button" class="btn" data-suiv>Suivant</button>
+        <button type="submit" class="btn" data-envoi>Enregistrer la demande</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'js/formulaires.js' %}"></script>
+<script>
+(async () => {
+  const F = Formulaires, form = EC.$("#form-mariage");
+  EC.$('[data-bloc="epoux"]').innerHTML = F.blocPersonne("epoux", { sexe: "M", cniRequise: true });
+  EC.$('[data-bloc="epouse"]').innerHTML = F.blocPersonne("epouse", { sexe: "F", cniRequise: true });
+  EC.$("#dcp").min = new Date().toISOString().slice(0, 10);
+  let moi = null;
+  try { moi = (await EC.api("/auth/moi/")).personne; } catch (e) { EC.afficherErreur(e); }
+  const role = moi.sexe === "M" ? "epoux" : "epouse";
+  const stepper = new EC.Stepper(form, {
+    cleBrouillon: "brouillon-mariage",
+    auRecap: (d) => {
+      EC.$("#recap").innerHTML =
+        F.blocRecap("L'époux", 0, F.recapPersonne(d.epoux)) +
+        F.blocRecap("L'épouse", 1, F.recapPersonne(d.epouse)) +
+        F.blocRecap("Régime et célébration", 2, [["Régime", d.regime === "POLYGAMIE" ? "Polygamie" : "Monogamie"],
+          ["Date prévue", F.date(d.date_celebration_prevue)], ["Lieu", d.lieu_celebration], ["Complément", d.commentaire]]);
+    },
+  });
+  if (stepper.brouillonRestaure) EC.$("#info-brouillon").hidden = false;
+  F.remplirAvecMoi(form, role, moi);
+  EC.$(`[data-moi="${role}"]`).hidden = false;
+  if (role === "epouse") stepper.aller(0, false);
+
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    EC.effacerErreurs(form);
+    const d = F.nettoyer(EC.lireFormulaire(form));
+    try {
+      const r = await EC.soumettre(EC.$("[data-envoi]", form), () => EC.api("/demandes/mariage/", { methode: "POST", corps: d }));
+      stepper.effacerBrouillon();
+      EC.toastApresRedirection("Demande enregistrée", `Référence ${r.reference}. Prenez rendez-vous pour les formalités.`, "/rendez-vous/");
+      location.href = `/demandes/${r.reference}/`;
+    } catch (err) {
+      // Refus du contrôle matrimonial (RG5 à RG7) : modale avec le motif et la marche à suivre.
+      EC.afficherErreur(err, form);
+    }
+  });
+})();
+</script>
+{% endblock %}
