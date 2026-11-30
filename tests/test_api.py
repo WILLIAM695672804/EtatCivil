@@ -43,9 +43,23 @@ class ParcoursApiTests(TestCase):
         self.assertEqual(r.status_code, 400)
         self.assertIn("mot_de_passe", r.data["champs"])
 
+    def test_refus_mariage_renvoye_en_modale(self):
+        femme = f.citoyen(Sexe.FEMININ)
+        f.mariage(f.personne(), femme.personne)
+        self._connecter(femme)
+        r = self.client.post("/api/demandes/mariage/", {
+            "epoux": f.saisie_personne(f.personne()), "epouse": {"id": femme.personne_id, **f.saisie_personne(femme.personne)},
+            "regime": "MONOGAMIE", "date_celebration_prevue": (timezone.localdate() + timedelta(days=20)).isoformat(),
+        }, format="json")
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual(r.data["type"], "regle_metier")
+        self.assertEqual(r.data["regle"], "RG6")
+        self.assertTrue(r.data["marche_a_suivre"])
+
     def test_roles_cloisonnes(self):
         self._connecter(f.citoyen())
         self.assertEqual(self.client.get("/api/admin/agents/").status_code, 403)
+        self.assertEqual(self.client.post("/api/demandes/X/statut/", {"statut": "VALIDEE"}).status_code, 403)
 
     def test_super_admin_gere_les_agents_et_lit_le_journal(self):
         admin = f.super_admin()
