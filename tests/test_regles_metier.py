@@ -9,6 +9,7 @@ from apps.comptes.exceptions import ErreurSaisie, RegleMetierErreur
 from apps.comptes.models import CodePermission as P
 from apps.comptes.services import generer_mot_de_passe, inscrire_citoyen
 from apps.journal.models import EntreeJournal
+from apps.registre import services
 from apps.registre.models import (
     Demande, EtatMariage, Mariage, Personne, RegimeMatrimonial as R, Sexe, SituationMatrimoniale, StatutDemande,
     StatutJustificatif,
@@ -37,5 +38,96 @@ class MotDePasseTests(TestCase):
             inscrire_citoyen({"nom": "Ngono", "prenoms": "Marie", "sexe": "F",
                               "date_naissance": u.personne.date_naissance, "lieu_naissance": "Yaoundé",
                               "numero_cni": "123456789", "telephone": "677123456"})
+
+
+class ControleMatrimonialTests(TestCase):
+    def test_rg6_femme_deja_mariee_refusee(self):
+        h1, h2, femme = f.personne(), f.personne(), f.personne(Sexe.FEMININ)
+        f.mariage(h1, femme)
+        d = services.controler_situation_matrimoniale(h2, femme, R.POLYGAMIE)
+        self.assertFalse(d.autorise)
+        self.assertEqual(d.regle, "RG6")
+
+    def test_rg5_homme_marie_en_monogamie_refuse(self):
+        h, f1, f2 = f.personne(), f.personne(Sexe.FEMININ), f.personne(Sexe.FEMININ)
+        f.mariage(h, f1, R.POLYGAMIE)
+        d = services.controler_situation_matrimoniale(h, f2, R.MONOGAMIE)
+        self.assertFalse(d.autorise)
+        self.assertEqual(d.regle, "RG5")
+
+    def test_rg5_mariage_monogame_en_cours_bloque_la_polygamie(self):
+        h, f1, f2 = f.personne(), f.personne(Sexe.FEMININ), f.personne(Sexe.FEMININ)
+        f.mariage(h, f1, R.MONOGAMIE)
+        self.assertEqual(services.controler_situation_matrimoniale(h, f2, R.POLYGAMIE).regle, "RG5")
+
+    def test_rg7_polygamie_limitee_a_quatre(self):
+        h = f.personne()
+        for _ in range(3):
+            f.mariage(h, f.personne(Sexe.FEMININ))
+        self.assertTrue(services.controler_situation_matrimoniale(h, f.personne(Sexe.FEMININ), R.POLYGAMIE).autorise)
+        f.mariage(h, f.personne(Sexe.FEMININ))
+        d = services.controler_situation_matrimoniale(h, f.personne(Sexe.FEMININ), R.POLYGAMIE)
+        self.assertFalse(d.autorise)
+        self.assertEqual(d.regle, "RG7")
+
+    def test_mariage_dissous_ne_compte_plus(self):
+        h, f1, f2 = f.personne(), f.personne(Sexe.FEMININ), f.personne(Sexe.FEMININ)
+        f.mariage(h, f1, R.MONOGAMIE, etat=EtatMariage.DISSOUS_DIVORCE)
+        self.assertTrue(services.controler_situation_matrimoniale(h, f2, R.MONOGAMIE).autorise)
+        self.assertEqual(h.situation_matrimoniale, SituationMatrimoniale.DIVORCE)
+
+    def test_sexes_et_personne_identique(self):
+        h = f.personne()
+        self.assertFalse(services.controler_situation_matrimoniale(h, h, R.MONOGAMIE).autorise)
+        self.assertFalse(services.controler_situation_matrimoniale(h, f.personne(), R.MONOGAMIE).autorise)
+
+    def test_demande_refusee_n_est_pas_creee(self):
+        u = f.citoyen(Sexe.FEMININ)
+        f.mariage(f.personne(), u.personne)
+        nb_personnes = Personne.objects.count()
+        futur = f.personne()
+        with self.assertRaises(RegleMetierErreur) as ctx:
+            services.creer_demande_mariage(u, {
+                "epoux": f.saisie_personne(futur), "epouse": f.saisie_personne(u.personne),
+                "regime": R.MONOGAMIE, "date_celebration_prevue": timezone.localdate() + timedelta(days=30),
+            })
+        self.assertIn("service d'état civil", ctx.exception.marche_a_suivre)
+        self.assertEqual(Demande.objects.count(), 0)
+        self.assertEqual(Personne.objects.count(), nb_personnes + 1)
+
+
+class CycleDemandeTests(TestCase):
+    def setUp(self):
+        self.pere = f.citoyen(Sexe.MASCULIN)
+        self.mere = f.personne(Sexe.FEMININ)
+        self.agent = f.agent(P.TRAITER_DEMANDES, P.RENDRE_ACTE_DISPONIBLE)
+
+    def _demande(self):
+        return services.creer_demande_naissance(self.pere, {
+            "enfant": {"nom": "Kom", "prenoms": "Léa", "sexe": "F",
+                       "date_naissance": timezone.localdate() - timedelta(days=3), "lieu_naissance": "Douala"},
+            "pere": {"id": self.pere.personne_id}, "mere": f.saisie_personne(self.mere),
+            "declarant_lien": "PERE",
+        })
+
+    def test_reference_unique_et_format(self):
+        r1, r2 = self._demande().reference, self._demande().reference
+        annee = timezone.localdate().year
+        self.assertRegex(r1, rf"^NAI-{annee}-\d{{6}}$")
+        self.assertNotEqual(r1, r2)
+
+    def test_transition_interdite(self):
+        d = self._demande()
+        with self.assertRaises(RegleMetierErreur):
+            services.changer_statut(self.agent, d, StatutDemande.VALIDEE)
+
+    def test_rejet_exige_un_motif(self):
+        with self.assertRaises(ErreurSaisie):
+            services.changer_statut(self.agent, self._demande(), StatutDemande.REJETEE, "")
+
+    def test_rg11_agent_sans_permission(self):
+        with self.assertRaises(RegleMetierErreur) as ctx:
+            services.changer_statut(f.agent(), self._demande(), StatutDemande.EN_VERIFICATION)
+        self.assertEqual(ctx.exception.regle, "RG11")
 
 
