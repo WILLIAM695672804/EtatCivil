@@ -1,0 +1,43 @@
+{% extends "app.html" %}
+{% block titre %}Tableau de bord{% endblock %}
+{% block contenu %}
+<div class="entete-page"><div><p class="muted" style="margin:0">Bonjour {{ user.first_name }},</p><h1>Tableau de bord</h1></div>
+  <form class="barre-filtres" role="search" action="/agent/demandes/" style="margin:0;min-width:min(100%,360px)">
+    <div class="champ"><label for="q">Rechercher une demande par référence</label><input id="q" name="q" placeholder="NAI-2026-000123"></div>
+    <button class="btn" type="submit"><svg class="i" aria-hidden="true"><use href="#i-recherche"/></svg>Rechercher</button>
+  </form></div>
+<div class="compteurs" id="compteurs"></div>
+<div class="deux-col" style="margin-top:16px">
+  <section class="carte"><div class="entete-page" style="margin:0"><h2>Demandes à traiter</h2><a class="petit" href="/agent/demandes/">Toutes les demandes</a></div><ul class="liste" id="a-traiter"></ul></section>
+  <section class="carte"><div class="entete-page" style="margin:0"><h2>Rendez-vous du jour</h2><a class="petit" href="/agent/rendez-vous/">Planning</a></div><ul class="liste" id="rdv-jour"></ul></section>
+</div>
+<section class="carte"><h2>Mes permissions</h2><p class="petit muted">Attribuées par le super administrateur (RG11).</p><ul id="perms" class="liste"></ul></section>
+{% endblock %}
+{% block scripts %}
+<script>
+(async () => {
+  const { esc, badge, api } = EC;
+  const LIB = { TRAITER_DEMANDES: "Traiter les demandes", RENDRE_ACTE_DISPONIBLE: "Établir et rendre les actes disponibles",
+    GERER_RENDEZVOUS: "Gérer les rendez-vous et disponibilités", VALIDER_JUSTIFICATIF: "Valider les justificatifs de décès et de divorce" };
+  try {
+    const aujourdhui = new Date().toISOString().slice(0, 10);
+    const [s, dem, rdv] = await Promise.all([api("/agent/statistiques/"), api("/demandes/?tri=date_depot"), api("/rendez-vous/?date=" + aujourdhui)]);
+    EC.$("#compteurs").innerHTML = Object.entries(s.demandes_par_statut).map(([k, n]) =>
+      `<a class="compteur" href="/agent/demandes/?statut=${k}"><span class="n">${n}</span><span class="l">${esc(s.statuts[k])}</span></a>`).join("") +
+      `<a class="compteur" href="/agent/rendez-vous/"><span class="n">${s.rdv_aujourdhui}</span><span class="l">Rendez-vous aujourd'hui</span></a>
+       <div class="compteur"><span class="n">${s.demandes_aujourdhui}</span><span class="l">Demandes reçues aujourd'hui</span></div>` +
+      (s.permissions.includes("VALIDER_JUSTIFICATIF") ? `<a class="compteur" href="/agent/justificatifs/"><span class="n">${s.justificatifs_en_attente}</span><span class="l">Justificatifs à traiter</span></a>` : "");
+    const aTraiter = dem.results.filter((d) => !["ACTE_DISPONIBLE", "REJETEE"].includes(d.statut)).slice(0, 6);
+    EC.$("#a-traiter").innerHTML = aTraiter.length ? aTraiter.map((d) => `<li><a class="ligne" href="/agent/demandes/?ref=${esc(d.reference)}">
+      <span class="corps"><span class="titre">${esc(d.reference)}</span><span class="sous" style="display:block">${esc(d.libelle)}</span></span>${badge(d.statut, d.statut_libelle)}</a></li>`).join("")
+      : `<li class="vide">Rien à traiter.</li>`;
+    const actifs = rdv.filter((r) => r.statut !== "ANNULE");
+    EC.$("#rdv-jour").innerHTML = actifs.length ? actifs.map((r) => `<li class="ligne"><strong>${esc(r.creneau.heure_debut.slice(0, 5))}</strong>
+      <span class="corps"><span class="titre">${esc(r.demandeur)}</span><span class="sous" style="display:block">${esc(r.reference_demande)}</span></span>${badge(r.statut, r.statut_libelle)}</li>`).join("")
+      : `<li class="vide">Aucun rendez-vous aujourd'hui.</li>`;
+    EC.$("#perms").innerHTML = s.permissions.length ? s.permissions.map((p) => `<li class="ligne">${EC.icone("ok")}<span class="corps">${esc(LIB[p] || p)}</span></li>`).join("")
+      : `<li class="vide">Aucune permission : contactez le super administrateur.</li>`;
+  } catch (err) { EC.afficherErreur(err); }
+})();
+</script>
+{% endblock %}

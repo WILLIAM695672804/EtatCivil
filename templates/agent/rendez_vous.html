@@ -1,0 +1,91 @@
+{% extends "app.html" %}
+{% block titre %}Rendez-vous et disponibilités{% endblock %}
+{% block contenu %}
+<h1>Rendez-vous et disponibilités</h1>
+<div class="liste-detail avec-detail" style="margin-top:16px">
+  <section class="carte">
+    <div class="entete-page" style="margin-bottom:12px"><h2 style="margin:0">Rendez-vous du jour</h2>
+      <div class="champ" style="margin:0"><label for="jour" class="sr-only">Date</label><input id="jour" type="date"></div></div>
+    <table class="tableau"><caption class="sr-only">Rendez-vous de la date choisie</caption>
+      <thead><tr><th scope="col">Heure</th><th scope="col">Citoyen</th><th scope="col">Demande</th><th scope="col">Statut</th><th scope="col">Actions</th></tr></thead>
+      <tbody id="rdv"></tbody></table>
+  </section>
+  <aside class="carte">
+    <h2>Ouvrir des créneaux</h2>
+    <form id="form-creneaux">
+      <div class="champ"><label for="c-date">Date</label><input id="c-date" name="date" type="date" required></div>
+      <div class="grille-2">
+        <div class="champ"><label for="c-debut">De</label><input id="c-debut" name="heure_debut" type="time" value="08:00" required></div>
+        <div class="champ"><label for="c-fin">À</label><input id="c-fin" name="heure_fin" type="time" value="12:00" required></div>
+        <div class="champ"><label for="c-duree">Durée (min)</label><input id="c-duree" name="duree_minutes" type="number" min="10" max="240" value="30" required
+          data-msg-min="10 minutes au minimum."></div>
+        <div class="champ"><label for="c-cap">Places par créneau</label><input id="c-cap" name="capacite" type="number" min="1" max="100" value="5" required></div>
+      </div>
+      <div class="champ"><label for="c-centre">Centre</label><input id="c-centre" name="centre" value="Centre d'état civil de Douala Ier"></div>
+      <button class="btn bloc" type="submit">Créer les créneaux</button>
+    </form>
+    <h3 style="margin-top:20px">Créneaux à venir (14 jours)</h3>
+    <ul class="liste" id="creneaux"></ul>
+  </aside>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const { esc, badge, api } = EC;
+  const iso = (d) => d.toISOString().slice(0, 10);
+  const jour = EC.$("#jour");
+  jour.value = iso(new Date());
+  EC.$("#c-date").value = iso(new Date(Date.now() + 86400000));
+  EC.$("#c-date").min = iso(new Date());
+
+  async function chargerRdv() {
+    try {
+      const rdv = await api("/rendez-vous/?date=" + jour.value);
+      EC.$("#rdv").innerHTML = rdv.length ? rdv.map((r) => `<tr>
+        <td data-label="Heure"><strong>${esc(r.creneau.heure_debut.slice(0, 5))}</strong></td>
+        <td data-label="Citoyen">${esc(r.demandeur)}</td>
+        <td data-label="Demande"><a href="/agent/demandes/?ref=${esc(r.reference_demande)}">${esc(r.reference_demande)}</a></td>
+        <td data-label="Statut">${badge(r.statut, r.statut_libelle)}</td>
+        <td data-label="Actions">${["PLANIFIE", "CONFIRME"].includes(r.statut) ? `<span style="display:flex;gap:6px;flex-wrap:wrap">
+          ${r.statut === "PLANIFIE" ? `<button class="btn secondaire compact" data-statut="CONFIRME" data-id="${r.id}">Confirmer</button>` : ""}
+          <button class="btn secondaire compact" data-statut="HONORE" data-id="${r.id}">Honoré</button>
+          <button class="btn discret compact" data-statut="ANNULE" data-id="${r.id}">Annuler</button></span>` : "—"}</td></tr>`).join("")
+        : `<tr><td colspan="5" class="vide">Aucun rendez-vous ce jour-là.</td></tr>`;
+    } catch (err) { EC.afficherErreur(err); }
+  }
+  async function chargerCreneaux() {
+    const c = await api(`/creneaux/?du=${iso(new Date())}&au=${iso(new Date(Date.now() + 14 * 86400000))}`);
+    EC.$("#creneaux").innerHTML = c.length ? c.map((x) => `<li class="ligne"><span class="corps"><span class="titre">${esc(x.date)} · ${esc(x.heure_debut.slice(0, 5))}–${esc(x.heure_fin.slice(0, 5))}</span>
+      <span class="sous" style="display:block">${esc(x.centre)}</span></span><span class="petit">${x.nb_reservations}/${x.capacite}</span></li>`).join("")
+      : `<li class="vide">Aucun créneau ouvert.</li>`;
+  }
+  EC.$("#rdv").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-statut]");
+    if (!b) return;
+    if (b.dataset.statut === "ANNULE" && !(await EC.confirmer("Annuler ce rendez-vous ?", "Le citoyen sera prévenu et devra reprendre rendez-vous.", "Annuler le rendez-vous", true))) return;
+    try {
+      await api(`/rendez-vous/${b.dataset.id}/statut/`, { methode: "POST", corps: { statut: b.dataset.statut } });
+      EC.toast("Rendez-vous mis à jour");
+      chargerRdv(); chargerCreneaux();
+    } catch (err) { EC.afficherErreur(err); }
+  });
+  const form = EC.$("#form-creneaux");
+  EC.activerValidationSortie(form);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    EC.effacerErreurs(form);
+    if (!EC.validerChamps(form)) return;
+    const v = EC.lireFormulaire(form);
+    v.duree_minutes = +v.duree_minutes; v.capacite = +v.capacite;
+    try {
+      const crees = await EC.soumettre(EC.$("button", form), () => api("/creneaux/generer/", { methode: "POST", corps: v }));
+      EC.toast("Créneaux créés", `${crees.length} créneau(x) ouvert(s).`);
+      chargerCreneaux();
+    } catch (err) { EC.afficherErreur(err, form); }
+  });
+  jour.addEventListener("change", chargerRdv);
+  chargerRdv(); chargerCreneaux().catch(EC.afficherErreur);
+})();
+</script>
+{% endblock %}

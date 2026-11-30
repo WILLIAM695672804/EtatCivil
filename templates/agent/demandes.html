@@ -1,0 +1,156 @@
+{% extends "app.html" %}
+{% block titre %}Demandes{% endblock %}
+{% block contenu %}
+<h1>Demandes</h1>
+<form class="barre-filtres" role="search" id="filtres" style="margin-top:12px">
+  <div class="champ" style="flex:2 1 260px"><label for="q">Référence</label><input id="q" name="q" placeholder="NAI-2026-000123" autocomplete="off"></div>
+  <div class="champ"><label for="statut">Statut</label><select id="statut" name="statut"><option value="">Tous</option></select></div>
+  <div class="champ"><label for="type">Type</label><select id="type" name="type"><option value="">Tous</option><option value="NAISSANCE">Naissance</option><option value="MARIAGE">Mariage</option></select></div>
+  <button class="btn" type="submit"><svg class="i" aria-hidden="true"><use href="#i-recherche"/></svg>Rechercher</button>
+</form>
+<div class="liste-detail" id="zone">
+  <div>
+    <table class="tableau carte" style="padding:0">
+      <caption class="sr-only">Liste des demandes. Sélectionnez une ligne pour ouvrir le dossier.</caption>
+      <thead><tr>
+        <th scope="col"><button type="button" data-tri="reference">Référence</button></th>
+        <th scope="col">Objet</th>
+        <th scope="col"><button type="button" data-tri="date_depot">Déposée le</button></th>
+        <th scope="col"><button type="button" data-tri="statut">Statut</button></th>
+      </tr></thead>
+      <tbody id="lignes"></tbody>
+    </table>
+    <div class="actions" id="pagination"></div>
+  </div>
+  <aside class="panneau-detail carte" id="detail" hidden aria-live="polite"></aside>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const { esc, badge, icone, api } = EC;
+  const STATUTS = { ENREGISTREE: "Enregistrée", FORMALITES_A_FAIRE: "Formalités à faire", EN_VERIFICATION: "En vérification",
+    VALIDEE: "Validée", ACTE_DISPONIBLE: "Acte disponible", REJETEE: "Rejetée" };
+  const filtres = EC.$("#filtres");
+  EC.$("#statut").insertAdjacentHTML("beforeend", Object.entries(STATUTS).map(([k, v]) => `<option value="${k}">${v}</option>`).join(""));
+  const params = new URLSearchParams(location.search);
+  ["q", "statut", "type"].forEach((k) => { if (params.get(k)) filtres[k].value = params.get(k); });
+  let tri = "-date_depot", page = 1, selection = params.get("ref");
+
+  async function charger() {
+    const p = new URLSearchParams({ q: filtres.q.value, statut: filtres.statut.value, type: filtres.type.value, tri, page });
+    try {
+      const r = await api("/demandes/?" + p);
+      EC.$("#lignes").innerHTML = r.results.length ? r.results.map((d) => `<tr tabindex="0" data-ref="${esc(d.reference)}" aria-selected="${d.reference === selection}">
+        <td data-label="Référence"><strong>${esc(d.reference)}</strong></td>
+        <td data-label="Objet">${esc(d.libelle)}</td>
+        <td data-label="Déposée le">${esc(d.date_depot)}</td>
+        <td data-label="Statut">${badge(d.statut, d.statut_libelle)}</td></tr>`).join("")
+        : `<tr><td colspan="4" class="vide">Aucune demande ne correspond.</td></tr>`;
+      EC.$("#pagination").innerHTML = (r.previous ? `<button class="btn secondaire compact" data-page="${page - 1}">Page précédente</button>` : "") +
+        (r.next ? `<button class="btn secondaire compact" data-page="${page + 1}">Page suivante</button>` : "") +
+        `<span class="petit muted" style="align-self:center">${r.count} demande(s)</span>`;
+      if (r.results.length === 1 && filtres.q.value) selection = r.results[0].reference;
+      if (selection) ouvrir(selection);
+    } catch (err) { EC.afficherErreur(err); }
+  }
+
+  async function ouvrir(ref) {
+    selection = ref;
+    EC.$$("#lignes tr").forEach((tr) => tr.setAttribute("aria-selected", tr.dataset.ref === ref));
+    const panneau = EC.$("#detail");
+    panneau.hidden = false;
+    EC.$("#zone").classList.add("avec-detail");
+    panneau.innerHTML = `<div class="squelette" style="height:200px"></div>`;
+    try {
+      const d = await api(`/demandes/${encodeURIComponent(ref)}/`);
+      panneau.innerHTML = rendreDetail(d);
+      brancherActions(panneau, d);
+      if (window.innerWidth < 840) panneau.scrollIntoView({ behavior: "smooth" });
+    } catch (err) { EC.afficherErreur(err); }
+  }
+
+  const pers = (p, titre) => p ? `<h3 style="margin-top:14px">${titre}</h3><dl class="dl">
+    <dt>Nom</dt><dd>${esc(p.prenoms)} ${esc(p.nom)}</dd>${p.numero_cni ? `<dt>CNI</dt><dd>${esc(p.numero_cni)}</dd>` : ""}
+    <dt>Né(e) le</dt><dd>${esc(p.date_naissance)} à ${esc(p.lieu_naissance)}</dd>${p.profession ? `<dt>Profession</dt><dd>${esc(p.profession)}</dd>` : ""}</dl>`
+    : `<h3 style="margin-top:14px">${titre}</h3><p class="muted">Non déclaré</p>`;
+
+  function rendreDetail(d) {
+    const x = d.details;
+    const corps = d.type_acte === "NAISSANCE"
+      ? pers(x.enfant, "Enfant") + pers(x.pere, "Père") + pers(x.mere, "Mère") + `<p class="petit muted">Déclarant : ${esc(x.declarant_lien)} · ${esc(x.centre_etat_civil)}</p>`
+      : pers(x.epoux, "Époux") + pers(x.epouse, "Épouse") + `<dl class="dl" style="margin-top:12px"><dt>Régime</dt><dd>${esc(x.regime)}</dd>
+         <dt>Célébration prévue</dt><dd>${esc(x.date_celebration_prevue)}, ${esc(x.lieu_celebration)}</dd>${x.numero_mariage ? `<dt>N° mariage</dt><dd>${esc(x.numero_mariage)}</dd>` : ""}</dl>`;
+    const transitions = d.transitions.length ? `<form id="form-statut" style="margin-top:16px;border-top:1px solid var(--bord);padding-top:14px">
+        <h3>Changer le statut</h3>
+        <div class="champ"><label for="nouveau">Nouveau statut</label><select id="nouveau" name="statut" required><option value="">Choisir…</option>
+          ${d.transitions.map((t) => `<option value="${t.code}">${esc(t.libelle)}</option>`).join("")}</select></div>
+        ${d.type_acte === "MARIAGE" ? `<div class="champ" id="champ-date" hidden><label for="dce">Date de célébration effective</label>
+          <input id="dce" name="date_celebration_effective" type="date" data-vide="null"></div>` : ""}
+        <div class="champ"><label for="commentaire">Commentaire <span class="muted" id="oblig">(facultatif)</span></label>
+          <textarea id="commentaire" name="commentaire" maxlength="1000"></textarea></div>
+        <button class="btn" type="submit">Enregistrer le statut</button></form>` : "";
+    const acte = d.statut === "VALIDEE" ? `<div class="encadre" style="margin-top:16px"><strong>Dossier validé</strong>
+        <p class="petit" style="margin:4px 0 8px">Une fois l'acte établi, rendez-le disponible : le citoyen pourra le télécharger.</p>
+        <button class="btn" id="btn-acte">${icone("actes")}Établir l'acte et le rendre disponible</button></div>`
+      : d.acte ? `<p style="margin-top:14px"><a class="btn secondaire" href="${esc(d.acte.pdf)}" target="_blank" rel="noopener">${icone("actes")}Voir l'acte ${esc(d.acte.numero_acte)}</a></p>` : "";
+    return `<div class="entete-page" style="margin-bottom:8px"><div><p class="muted" style="margin:0">${esc(d.reference)} · ${esc(d.type_libelle)}</p>
+        <h2 style="margin:0">${esc(d.libelle)}</h2></div>
+        <button type="button" class="btn-icone" id="fermer" aria-label="Fermer le dossier">${icone("x")}</button></div>
+      ${badge(d.statut, d.statut_libelle)} <span class="petit muted">Déposée le ${esc(d.date_depot)} par ${esc(d.demandeur)}</span>
+      ${d.rendez_vous.length ? `<p class="petit" style="margin-top:8px">Rendez-vous : ${d.rendez_vous.map((r) => `${esc(r.date)} ${esc(r.heure)} (${esc(r.statut_libelle)})`).join(", ")}</p>` : ""}
+      ${corps}${acte}${transitions}
+      <h3 style="margin-top:16px">Historique</h3><ol class="frise">${d.historique.slice().reverse().map((h) => `<li><span class="pt"></span>
+        <strong>${esc(h.statut_libelle)}</strong> <span class="petit muted">${esc(h.date)} · ${esc(h.auteur)}</span>
+        ${h.commentaire ? `<div class="petit">${esc(h.commentaire)}</div>` : ""}</li>`).join("")}</ol>`;
+  }
+
+  function brancherActions(panneau, d) {
+    EC.$("#fermer", panneau).addEventListener("click", () => { panneau.hidden = true; selection = null; EC.$("#zone").classList.remove("avec-detail"); charger(); });
+    const form = EC.$("#form-statut", panneau);
+    if (form) {
+      EC.activerValidationSortie(form);
+      form.statut.addEventListener("change", () => {
+        const rejet = form.statut.value === "REJETEE";
+        form.commentaire.required = rejet;
+        EC.$("#oblig", form).textContent = rejet ? "(obligatoire : motif communiqué au citoyen)" : "(facultatif)";
+        const cd = EC.$("#champ-date", form);
+        if (cd) cd.hidden = form.statut.value !== "VALIDEE";
+      });
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        EC.effacerErreurs(form);
+        if (!EC.validerChamps(form)) return;
+        const v = EC.lireFormulaire(form);
+        if (!v.date_celebration_effective) delete v.date_celebration_effective;
+        const irreversible = ["VALIDEE", "REJETEE"].includes(v.statut);
+        if (irreversible && !(await EC.confirmer(v.statut === "VALIDEE" ? "Valider ce dossier ?" : "Rejeter cette demande ?",
+            "Cette action est définitive : le statut ne pourra plus être modifié.", v.statut === "VALIDEE" ? "Valider" : "Rejeter", v.statut === "REJETEE"))) return;
+        try {
+          await EC.soumettre(EC.$("button[type=submit]", form), () => api(`/demandes/${encodeURIComponent(d.reference)}/statut/`, { methode: "POST", corps: v }));
+          EC.toast("Statut mis à jour", `${d.reference} : ${form.statut.selectedOptions[0].textContent}`);
+          charger();
+        } catch (err) { EC.afficherErreur(err, form); }
+      });
+    }
+    const btn = EC.$("#btn-acte", panneau);
+    if (btn) btn.addEventListener("click", async () => {
+      if (!(await EC.confirmer("Rendre l'acte disponible ?", "L'acte sera généré en PDF et le citoyen pourra le télécharger. Cette action est définitive.", "Rendre disponible"))) return;
+      try {
+        const a = await EC.soumettre(btn, () => api(`/demandes/${encodeURIComponent(d.reference)}/acte/`, { methode: "POST" }));
+        EC.toast("Acte disponible", `Acte n° ${a.numero_acte} établi.`);
+        charger();
+      } catch (err) { EC.afficherErreur(err); }
+    });
+  }
+
+  EC.$("#lignes").addEventListener("click", (e) => { const tr = e.target.closest("tr[data-ref]"); if (tr) ouvrir(tr.dataset.ref); });
+  EC.$("#lignes").addEventListener("keydown", (e) => { const tr = e.target.closest("tr[data-ref]"); if (tr && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); ouvrir(tr.dataset.ref); } });
+  EC.$("#pagination").addEventListener("click", (e) => { const b = e.target.closest("[data-page]"); if (b) { page = +b.dataset.page; charger(); } });
+  EC.$$("[data-tri]").forEach((b) => b.addEventListener("click", () => { tri = tri === b.dataset.tri ? "-" + b.dataset.tri : b.dataset.tri; page = 1; charger(); }));
+  filtres.addEventListener("submit", (e) => { e.preventDefault(); page = 1; selection = null; charger(); });
+  ["statut", "type"].forEach((k) => filtres[k].addEventListener("change", () => { page = 1; charger(); }));
+  charger();
+})();
+</script>
+{% endblock %}
