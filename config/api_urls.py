@@ -19,6 +19,11 @@ urlpatterns = [
     path("demandes/mariage/", registre.demande_mariage),
     path("demandes/<str:reference>/", registre.demande_detail),
     path("demandes/<str:reference>/statut/", registre.demande_statut),
+    path("demandes/<str:reference>/acte/", registre.demande_acte),
+    # Actes
+    path("actes/", registre.actes),
+    path("actes/<str:numero>/", registre.acte_detail),
+    path("actes/<str:numero>/pdf/", registre.acte_pdf),
     # Rendez-vous
     path("creneaux/", rdv.creneaux),
     path("creneaux/generer/", rdv.generer_creneaux),

@@ -86,6 +86,53 @@ def demande_statut(request, reference):
     return Response(DemandeDetailSerializer(d).data)
 
 
+@api_view(["POST"])
+@permission_classes([EstAgent])
+def demande_acte(request, reference):
+    demande = _demande_ou_404(request.user, reference)
+    acte = services.rendre_acte_disponible(request.user, demande)
+    return Response(ActeSerializer(acte, context={"request": request}).data, status=status.HTTP_201_CREATED)
+
+
+# --- Actes ---------------------------------------------------------------------
+@api_view(["GET"])
+@permission_classes([EstCitoyen])
+def actes(request):
+    return Response(ActeSerializer(services.actes_accessibles(request.user), many=True, context={"request": request}).data)
+
+
+def _acte_autorise(user, numero) -> Acte:
+    acte = get_object_or_404(Acte.objects.select_related("demande"), numero_acte=numero)
+    if not services.peut_consulter_acte(user, acte):
+        # Confidentialité (BF6, RG3) : on ne révèle pas l'existence de l'acte.
+        raise RegleMetierErreur("Accès refusé", "Vous n'êtes pas autorisé à consulter cet acte.",
+                                "Seules les personnes concernées par l'acte et les parents d'un enfant y ont accès.",
+                                "RG3", code_http=403)
+    return acte
+
+
+@api_view(["GET"])
+@permission_classes([EstAgentOuCitoyen])
+def acte_detail(request, numero):
+    acte = _acte_autorise(request.user, numero)
+    data = ActeSerializer(acte, context={"request": request}).data
+    data["details"] = DemandeDetailSerializer(acte.demande).data["details"]
+    return Response(data)
+
+
+@api_view(["GET"])
+@permission_classes([EstAgentOuCitoyen])
+def acte_pdf(request, numero):
+    acte = _acte_autorise(request.user, numero)
+    if not acte.fichier_pdf:
+        from .pdf import generer_pdf_acte
+        generer_pdf_acte(acte)
+        acte.save(update_fields=["fichier_pdf"])
+    telecharger = request.query_params.get("telecharger") == "1"
+    return FileResponse(acte.fichier_pdf.open("rb"), content_type="application/pdf",
+                        as_attachment=telecharger, filename=f"{acte.numero_acte}.pdf")
+
+
 @api_view(["GET"])
 @permission_classes([EstAgent])
 def statistiques_agent(request):

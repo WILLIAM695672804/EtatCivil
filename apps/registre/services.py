@@ -279,6 +279,68 @@ def _creer_mariage(dm: DemandeMariage, date_effective=None) -> Mariage:
     return mariage
 
 
+@transaction.atomic
+def rendre_acte_disponible(agent: Utilisateur, demande: Demande) -> Acte:
+    """Établit l'acte (PDF) et le met à disposition du citoyen (RG2)."""
+    exiger_permission(agent, CodePermission.RENDRE_ACTE_DISPONIBLE)
+    demande = Demande.objects.select_for_update().get(pk=demande.pk)
+    if demande.statut != StatutDemande.VALIDEE:
+        raise RegleMetierErreur("Acte non disponible",
+                                "L'acte ne peut être rendu disponible que pour une demande validée.", regle="RG2")
+    prefixe = "AN" if demande.type_acte == TypeActe.NAISSANCE else "AM"
+    acte = Acte.objects.create(numero_acte=prochaine_valeur(prefixe), type_acte=demande.type_acte,
+                               demande=demande, etabli_par=agent)
+    from .pdf import generer_pdf_acte
+    generer_pdf_acte(acte)
+    acte.est_disponible = True
+    acte.save(update_fields=["est_disponible", "fichier_pdf"])
+    ancien = demande.statut
+    demande.statut = StatutDemande.ACTE_DISPONIBLE
+    demande.save(update_fields=["statut"])
+    _historiser(demande, ancien, StatutDemande.ACTE_DISPONIBLE, agent, f"Acte {acte.numero_acte} établi.")
+    destinataires = {demande.demandeur}
+    for p in demande.personnes_concernees():
+        if hasattr(p, "compte"):
+            destinataires.add(p.compte)
+    for u in destinataires:
+        notifier(u, "Acte disponible", f"L'acte {acte.numero_acte} est disponible : vous pouvez le télécharger en PDF.",
+                 Niveau.SUCCES, Affichage.AUCUN, f"/actes/{acte.numero_acte}/")
+    return acte
+
+
+# ---------------------------------------------------------------------------
+# Confidentialité (BF6, RG2, RG3)
+# ---------------------------------------------------------------------------
+def peut_consulter_acte(utilisateur: Utilisateur, acte: Acte) -> bool:
+    if utilisateur.est_agent and utilisateur.is_active:
+        return True
+    if not utilisateur.est_citoyen or utilisateur.personne_id is None:
+        return False
+    if not acte.est_disponible:  # RG2
+        return False
+    moi = utilisateur.personne
+    demande = acte.demande.concrete()
+    if isinstance(demande, DemandeNaissance):
+        enfant = demande.enfant
+        return enfant.pk == moi.pk or moi.est_parent_de(enfant)  # RG3 : parents autorisés
+    return moi.pk in (demande.epoux_id, demande.epouse_id)
+
+
+def actes_accessibles(utilisateur: Utilisateur):
+    """Actes disponibles que le citoyen peut consulter : les siens et ceux de ses enfants."""
+    from django.db.models import Q
+    if not utilisateur.est_citoyen or utilisateur.personne_id is None:
+        return Acte.objects.none()
+    p = utilisateur.personne
+    return Acte.objects.filter(est_disponible=True).filter(
+        Q(demande__demandenaissance__enfant=p)
+        | Q(demande__demandenaissance__enfant__pere=p)
+        | Q(demande__demandenaissance__enfant__mere=p)
+        | Q(demande__demandemariage__epoux=p)
+        | Q(demande__demandemariage__epouse=p)
+    ).select_related("demande").distinct()
+
+
 def demandes_visibles(utilisateur: Utilisateur):
     if utilisateur.est_agent:
         return Demande.objects.all()
