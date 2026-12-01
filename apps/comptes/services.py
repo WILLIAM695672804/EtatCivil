@@ -6,6 +6,7 @@ from django.conf import settings
 from django.core.mail import send_mail
 from django.db import transaction
 
+from apps.journal.services import journaliser
 from apps.notifications.models import Affichage, Niveau
 from apps.notifications.services import notifier
 from apps.registre.models import Personne
@@ -123,6 +124,8 @@ def creer_agent(admin: Utilisateur, donnees: dict, codes_permissions: list[str])
     agent.save()
     agent.permissions_agent.set(Permission.objects.filter(code__in=codes_permissions))
     envoyer_identifiants(agent, mot_de_passe)
+    journaliser(admin, "CREER_AGENT", "Utilisateur", agent.username,
+                f"Permissions : {', '.join(sorted(codes_permissions)) or 'aucune'}")
     return agent, mot_de_passe
 
 
@@ -133,6 +136,7 @@ def changer_statut_agent(admin: Utilisateur, agent: Utilisateur, actif: bool) ->
         agent.activer()
     else:
         agent.desactiver()
+    journaliser(admin, "ACTIVER_AGENT" if actif else "DESACTIVER_AGENT", "Utilisateur", agent.username)
     return agent
 
 
@@ -142,6 +146,8 @@ def definir_permissions(admin: Utilisateur, agent: Utilisateur, codes: list[str]
     avant = set(agent.permissions_agent.values_list("code", flat=True))
     agent.permissions_agent.set(Permission.objects.filter(code__in=codes))
     apres = set(codes)
+    journaliser(admin, "MODIFIER_PERMISSIONS", "Utilisateur", agent.username,
+                f"Ajoutées : {sorted(apres - avant)} ; retirées : {sorted(avant - apres)}")
     return agent
 
 
@@ -151,6 +157,7 @@ def reinitialiser_mot_de_passe(admin: Utilisateur, agent: Utilisateur) -> str:
     mdp = generer_mot_de_passe()
     agent.set_password(mdp)
     agent.save(update_fields=["password"])
+    journaliser(admin, "REINITIALISER_MOT_DE_PASSE", "Utilisateur", agent.username)
     return mdp
 
 

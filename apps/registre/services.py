@@ -8,6 +8,7 @@ from django.utils import timezone
 
 from apps.comptes.exceptions import ErreurSaisie, RegleMetierErreur
 from apps.comptes.models import CodePermission, Utilisateur
+from apps.journal.services import journaliser
 from apps.notifications.models import Affichage, Niveau
 from apps.notifications.services import notifier
 
@@ -249,6 +250,8 @@ def changer_statut(agent: Utilisateur, demande: Demande, nouveau: str, commentai
         demande.motif_rejet = commentaire.strip()
     demande.save(update_fields=["statut", "agent_traitant", "motif_rejet"])
     _historiser(demande, ancien, nouveau, agent, commentaire)
+    journaliser(agent, "CHANGER_STATUT", "Demande", demande.reference,
+                f"{ancien} → {nouveau}" + (f" ; {commentaire}" if commentaire else ""))
     message = f"Votre demande {demande.reference} est passée au statut « {StatutDemande(nouveau).label} »."
     if nouveau == StatutDemande.REJETEE:
         message += f" Motif : {commentaire.strip()}"
@@ -298,6 +301,7 @@ def rendre_acte_disponible(agent: Utilisateur, demande: Demande) -> Acte:
     demande.statut = StatutDemande.ACTE_DISPONIBLE
     demande.save(update_fields=["statut"])
     _historiser(demande, ancien, StatutDemande.ACTE_DISPONIBLE, agent, f"Acte {acte.numero_acte} établi.")
+    journaliser(agent, "RENDRE_ACTE_DISPONIBLE", "Acte", acte.numero_acte, f"Demande {demande.reference}")
     destinataires = {demande.demandeur}
     for p in demande.personnes_concernees():
         if hasattr(p, "compte"):

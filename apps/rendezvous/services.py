@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from apps.comptes.exceptions import ErreurSaisie, RegleMetierErreur
 from apps.comptes.models import CodePermission
+from apps.journal.services import journaliser
 from apps.notifications.models import Affichage, Niveau
 from apps.notifications.services import notifier
 from apps.registre.models import StatutDemande
@@ -59,6 +60,7 @@ def annuler_rendez_vous(utilisateur, rdv: RendezVous) -> RendezVous:
     rdv.statut = StatutRdv.ANNULE
     rdv.save(update_fields=["statut"])
     if not est_proprietaire:
+        journaliser(utilisateur, "ANNULER_RDV", "RendezVous", rdv.demande.reference, str(rdv.creneau))
         notifier(rdv.demande.demandeur, "Rendez-vous annulé",
                  f"Votre rendez-vous du {rdv.creneau.date:%d/%m/%Y} a été annulé par le service. Reprenez rendez-vous.",
                  Niveau.ALERTE, Affichage.AUCUN, "/rendez-vous/")
@@ -73,6 +75,7 @@ def changer_statut_rdv(agent, rdv: RendezVous, statut: str) -> RendezVous:
         return annuler_rendez_vous(agent, rdv)
     rdv.statut = statut
     rdv.save(update_fields=["statut"])
+    journaliser(agent, "CHANGER_STATUT_RDV", "RendezVous", rdv.demande.reference, statut)
     if statut == StatutRdv.CONFIRME:
         notifier(rdv.demande.demandeur, "Rendez-vous confirmé",
                  f"Votre rendez-vous du {rdv.creneau.date:%d/%m/%Y} à {rdv.creneau.heure_debut:%H:%M} est confirmé.",
@@ -102,4 +105,6 @@ def creer_creneaux(agent, date, heure_debut, heure_fin, duree_minutes: int, capa
         if cree:
             crees.append(c)
         debut = suivant
+    journaliser(agent, "CREER_CRENEAUX", "Creneau", f"{date:%d/%m/%Y}",
+                f"{len(crees)} créneau(x) de {duree_minutes} min, {capacite} place(s), {centre}")
     return crees
