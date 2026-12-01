@@ -1,0 +1,33 @@
+{% extends "app.html" %}
+{% block titre %}Ma situation matrimoniale{% endblock %}
+{% block contenu %}
+<h1>Ma situation matrimoniale</h1>
+<p class="muted">Un mariage n'est jamais effacé : il reste affiché avec son état (RG8). Pour un décès ou un divorce, déposez le justificatif.</p>
+<div id="situation" style="margin-top:16px"><div class="squelette" style="height:100px"></div></div>
+{% endblock %}
+{% block scripts %}
+<script>
+(async () => {
+  const { esc, badge, icone } = EC;
+  try {
+    const s = await EC.api("/situation-matrimoniale/");
+    const moi = (await EC.api("/auth/moi/")).personne.id;
+    EC.$("#situation").innerHTML = `
+      <div class="compteurs" style="margin-bottom:16px">
+        <div class="compteur"><span class="n" style="font-size:20px">${esc(s.situation_libelle)}</span><span class="l">Situation actuelle</span></div>
+        <div class="compteur"><span class="n">${s.nb_mariages_en_cours}</span><span class="l">Mariage(s) en cours</span></div>
+      </div>
+      <section class="carte"><div class="entete-page" style="margin:0"><h2>Historique des mariages</h2><a class="petit" href="/justificatifs/">Mes justificatifs</a></div>
+        <ul class="liste">${s.mariages.length ? s.mariages.map((m) => {
+          const conjoint = m.epoux.id === moi ? m.epouse : m.epoux;
+          return `<li class="ligne">${icone("anneaux")}<span class="corps">
+            <span class="titre">${esc(conjoint.prenoms)} ${esc(conjoint.nom)}</span>
+            <span class="sous" style="display:block">N° ${esc(m.numero_mariage)} · ${esc(m.regime_libelle)} · célébré le ${esc(m.date_celebration)}
+            ${m.date_dissolution ? ` · dissous le ${esc(m.date_dissolution)}` : ""}</span>
+            ${m.etat === "EN_COURS" ? `<a class="btn discret compact" style="margin-left:-12px" href="/justificatifs/?mariage=${m.id}">Déposer un justificatif de décès ou de divorce</a>` : ""}</span>
+            ${badge(m.etat, m.etat_libelle)}</li>`;
+        }).join("") : `<li class="vide">Aucun mariage enregistré.</li>`}</ul></section>`;
+  } catch (err) { EC.afficherErreur(err); }
+})();
+</script>
+{% endblock %}

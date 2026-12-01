@@ -1,0 +1,139 @@
+{% extends "app.html" %}
+{% load static %}
+{% block titre %}Justificatifs de décès et de divorce{% endblock %}
+{% block contenu %}
+<a href="/situation-matrimoniale/" class="btn discret compact" style="margin-left:-12px"><svg class="i" aria-hidden="true"><use href="#i-retour"/></svg>Ma situation matrimoniale</a>
+<h1 style="margin-top:6px">Justificatifs de décès et de divorce</h1>
+<p class="muted">Déposez l'acte de décès de votre conjoint ou le jugement de divorce. Un agent autorisé le vérifie, puis met à jour votre situation matrimoniale.</p>
+<div class="deux-col" style="margin-top:16px">
+  <section class="carte" aria-labelledby="t-depot">
+    <h2 id="t-depot">Déposer un justificatif</h2>
+    <div id="aucun-mariage" class="vide" hidden>Vous n'avez aucun mariage en cours : aucun justificatif n'est nécessaire.</div>
+    <div id="zone-depot">
+      {% include "citoyen/_stepper_entete.html" %}
+      <form id="form-justificatif">
+        <section data-etape="0" data-titre="Mariage concerné">
+          <fieldset class="champ"><legend>Mariage en cours</legend><div class="choix" id="mariages"></div></fieldset>
+        </section>
+        <section data-etape="1" data-titre="Nature du justificatif">
+          <fieldset class="champ"><legend>Ce document atteste</legend><div class="choix">
+            <label><input type="radio" name="type_justificatif" value="DECES" required> <span id="lib-deces">Le décès de mon conjoint</span></label>
+            <label><input type="radio" name="type_justificatif" value="DIVORCE"> Notre divorce</label></div></fieldset>
+          <div class="champ"><label for="date_evenement">Date du décès ou du jugement</label>
+            <input id="date_evenement" name="date_evenement" type="date" required></div>
+          <div class="champ"><label for="reference_document">Référence du document</label>
+            <span class="aide">Numéro de l'acte de décès ou du jugement de divorce</span>
+            <input id="reference_document" name="reference_document" required maxlength="60"></div>
+        </section>
+        <section data-etape="2" data-titre="Document scanné">
+          <div class="champ"><label for="fichier">Fichier</label>
+            <span class="aide" id="aide-fichier">PDF, JPG ou PNG, 5 Mo au maximum. Toutes les pages et le cachet doivent être lisibles.</span>
+            <input id="fichier" name="fichier" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required
+                   aria-describedby="aide-fichier" data-msg-requis="Joignez le document scanné."></div>
+        </section>
+        <section data-etape="3" data-titre="Récapitulatif" data-recap><div id="recap"></div>
+          <p class="petit muted">En envoyant, vous certifiez que le document est authentique. Un agent autorisé le vérifiera.</p></section>
+        <div class="stepper-nav">
+          <button type="button" class="btn secondaire" data-prec>Précédent</button>
+          <button type="button" class="btn" data-suiv>Suivant</button>
+          <button type="submit" class="btn" data-envoi>Déposer le justificatif</button>
+        </div>
+      </form>
+    </div>
+  </section>
+  <section class="carte" aria-labelledby="t-suivi"><h2 id="t-suivi">Mes justificatifs</h2><ul class="liste" id="mes-justificatifs"></ul></section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'js/formulaires.js' %}"></script>
+<script>
+(async () => {
+  const { esc, badge, icone, api } = EC;
+  const form = EC.$("#form-justificatif");
+  const TAILLE_MAX = 5 * 1024 * 1024;
+  let mariages = [], moi = null;
+  const conjoint = (m) => (m.epoux.id === moi ? m.epouse : m.epoux);
+  const nom = (p) => `${p.prenoms} ${p.nom}`;
+  EC.$("#date_evenement").max = new Date().toISOString().slice(0, 10);
+
+  // Contrôle du fichier dès sa sélection (le serveur vérifie aussi le type, la taille et le contenu).
+  const champFichier = EC.$("#fichier");
+  champFichier.addEventListener("change", () => {
+    const f = champFichier.files[0];
+    let msg = "";
+    if (f && !/\.(pdf|jpe?g|png)$/i.test(f.name)) msg = "Format non accepté : envoyez un fichier PDF, JPG ou PNG.";
+    else if (f && f.size > TAILLE_MAX) msg = `Le fichier fait ${(f.size / 1048576).toFixed(1)} Mo : la taille maximale est de 5 Mo.`;
+    champFichier.setCustomValidity(msg);
+    if (msg) EC.validerChamps(EC.$('[data-etape="2"]'));
+  });
+
+  async function chargerSuivi() {
+    const liste = await api("/justificatifs/");
+    EC.$("#mes-justificatifs").innerHTML = liste.length ? liste.map((j) => `<li class="ligne">${icone("demandes")}
+      <span class="corps"><span class="titre">${esc(j.type_libelle)} · mariage n° ${esc(j.mariage.numero_mariage)}</span>
+        <span class="sous" style="display:block">Réf. ${esc(j.reference_document)} · déposé le ${esc(j.date_depot.split(" ")[0])}</span>
+        ${j.statut === "REJETE" ? `<span class="petit" style="display:block;color:var(--rouge)">Motif du rejet : ${esc(j.motif_rejet)}</span>` : ""}
+        <a class="petit" href="${esc(j.fichier)}" target="_blank" rel="noopener">Voir le document déposé</a></span>
+      ${badge(j.statut, j.statut_libelle)}</li>`).join("")
+      : `<li class="vide">Aucun justificatif déposé.</li>`;
+    return liste;
+  }
+
+  async function chargerMariages() {
+    const [s, suivi] = await Promise.all([api("/situation-matrimoniale/"), chargerSuivi()]);
+    const enAttente = new Set(suivi.filter((j) => j.statut === "EN_ATTENTE").map((j) => j.mariage.id));
+    mariages = s.mariages.filter((m) => m.etat === "EN_COURS" && !enAttente.has(m.id));
+    EC.$("#aucun-mariage").hidden = mariages.length > 0;
+    EC.$("#zone-depot").hidden = mariages.length === 0;
+    if (s.mariages.some((m) => m.etat === "EN_COURS") && !mariages.length)
+      EC.$("#aucun-mariage").textContent = "Un justificatif est déjà en cours d'examen pour chacun de vos mariages en cours.";
+    const choisi = new URLSearchParams(location.search).get("mariage");
+    EC.$("#mariages").innerHTML = mariages.map((m, i) => `<label><input type="radio" name="mariage" value="${m.id}" ${i === 0 ? "required" : ""}
+      ${String(m.id) === choisi || (mariages.length === 1) ? "checked" : ""}>
+      <span><strong>${esc(nom(conjoint(m)))}</strong><br><span class="petit muted">N° ${esc(m.numero_mariage)} · ${esc(m.regime_libelle)} · célébré le ${esc(m.date_celebration)}</span></span></label>`).join("");
+  }
+
+  const stepper = new EC.Stepper(form, {
+    auChangement: (i) => {
+      if (i !== 1) return;
+      const m = mariages.find((x) => String(x.id) === EC.$('[name="mariage"]:checked').value);
+      EC.$("#lib-deces").textContent = `Le décès de ${nom(conjoint(m))}`;
+      EC.$("#date_evenement").min = m.date_celebration.split("/").reverse().join("-");
+    },
+    auRecap: (v) => {
+      const m = mariages.find((x) => String(x.id) === v.mariage);
+      const f = champFichier.files[0];
+      EC.$("#recap").innerHTML =
+        Formulaires.blocRecap("Mariage", 0, [["Conjoint", nom(conjoint(m))], ["Numéro", m.numero_mariage]]) +
+        Formulaires.blocRecap("Justificatif", 1, [["Nature", v.type_justificatif === "DECES" ? `Décès de ${nom(conjoint(m))}` : "Divorce"],
+          ["Date", Formulaires.date(v.date_evenement)], ["Référence", v.reference_document]]) +
+        Formulaires.blocRecap("Document", 2, [["Fichier", f ? `${f.name} (${(f.size / 1024).toFixed(0)} Ko)` : "—"]]) +
+        `<div class="encadre"><strong>Après validation par l'agent</strong><p class="petit" style="margin:4px 0 0">${v.type_justificatif === "DECES"
+          ? "Le mariage passera à « Dissous par décès » et vous serez libre de contracter un nouveau mariage."
+          : "Le mariage passera à « Dissous par divorce » et les deux anciens conjoints seront libres de se remarier."}</p></div>`;
+    },
+  });
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    EC.effacerErreurs(form);
+    const v = EC.lireFormulaire(form);
+    const donnees = new FormData();
+    Object.entries(v).forEach(([k, x]) => donnees.append(k, x));
+    donnees.append("fichier", champFichier.files[0]);
+    try {
+      await EC.soumettre(EC.$("[data-envoi]", form), () => api("/justificatifs/", { methode: "POST", corps: donnees }));
+      EC.toast("Justificatif déposé", "Un agent autorisé va l'examiner. Vous serez notifié de sa décision.");
+      form.reset();
+      stepper.aller(0, false);
+      await chargerMariages();
+    } catch (err) { EC.afficherErreur(err, form); }
+  });
+
+  try {
+    moi = (await api("/auth/moi/")).personne.id;
+    await chargerMariages();
+  } catch (err) { EC.afficherErreur(err); }
+})();
+</script>
+{% endblock %}

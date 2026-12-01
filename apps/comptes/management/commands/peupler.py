@@ -78,6 +78,18 @@ class Command(BaseCommand):
         for s in (StatutDemande.EN_VERIFICATION, StatutDemande.VALIDEE):
             services.changer_statut(a1, d3, s)
         services.rendre_acte_disponible(a1, d3)
+        # Marie dépose le jugement de divorce de son mariage avec Jean : à traiter par AGT-0001 (BF8).
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from apps.registre.services_justificatifs import deposer_justificatif
+        from reportlab.pdfgen import canvas
+        from io import BytesIO
+        tampon = BytesIO()
+        c = canvas.Canvas(tampon)
+        c.drawString(72, 750, "TRIBUNAL DE GRANDE INSTANCE DU WOURI - Jugement de divorce n° TGI-2026-0318 (document fictif)")
+        c.save()
+        mariage_jm = Mariage.objects.get(numero_mariage="M-2019-000042")
+        deposer_justificatif(marie, mariage_jm, "DIVORCE", timezone.localdate() - timedelta(days=12), "TGI-2026-0318",
+                             SimpleUploadedFile("jugement_divorce.pdf", tampon.getvalue(), content_type="application/pdf"))
         services.creer_demande_mariage(jean, {
             "epoux": {"id": p_jean.pk}, "epouse": {"id": p_ama.pk}, "regime": RegimeMatrimonial.POLYGAMIE,
             "date_celebration_prevue": timezone.localdate() + timedelta(days=45), "lieu_celebration": centre})
@@ -89,4 +101,4 @@ class Command(BaseCommand):
             "  AGT-0002  agent (demandes et rendez-vous)\n"
             "  AGT-0003  agent (aucune permission)\n"
             "  CIT-10001 Jean KOM (marié à Marie, 3 demandes)\n"
-            "  CIT-10002 Marie NLEND (une demande en vérification)"))
+            "  CIT-10002 Marie NLEND (un acte disponible, un justificatif de divorce en attente)"))

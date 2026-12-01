@@ -9,6 +9,8 @@ NAV_CITOYEN = [
     ("cloche", "Notifications", "/notifications/"),
 ]
 NAV_CITOYEN_LATERAL = [e for e in NAV_CITOYEN if e[0] != "cloche"] + [
+    ("coeur", "Situation matrimoniale", "/situation-matrimoniale/"),
+    ("demandes", "Justificatifs", "/justificatifs/"),
     ("cloche", "Notifications", "/notifications/"),
     ("profil", "Mon profil", "/profil/"),
 ]
@@ -23,6 +25,8 @@ def navigation(request):
     elif u.est_agent:
         laterale = [("accueil", "Tableau de bord", "/agent/"), ("demandes", "Demandes", "/agent/demandes/"),
                     ("rdv", "Rendez-vous", "/agent/rendez-vous/")]
+        if u.a_permission(CodePermission.VALIDER_JUSTIFICATIF):
+            laterale.append(("actes", "Justificatifs", "/agent/justificatifs/"))
         laterale.append(("cloche", "Notifications", "/notifications/"))
         bas, espace = [], "Espace agent"
     else:

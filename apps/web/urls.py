@@ -19,9 +19,12 @@ urlpatterns = [
     path("rendez-vous/", page("citoyen/rendez_vous.html", C), name="rendez_vous"),
     path("actes/", page("citoyen/actes.html", C), name="actes"),
     path("actes/<str:numero>/", page("citoyen/acte_detail.html", C), name="acte_detail"),
+    path("situation-matrimoniale/", page("citoyen/situation.html", C), name="situation"),
+    path("justificatifs/", page("citoyen/justificatifs.html", C), name="justificatifs"),
     path("profil/", page("citoyen/profil.html", C), name="profil"),
     # Agent d'état civil (bureau d'abord)
     path("agent/", page("agent/accueil.html", A), name="agent_accueil"),
     path("agent/demandes/", page("agent/demandes.html", A), name="agent_demandes"),
     path("agent/rendez-vous/", page("agent/rendez_vous.html", A), name="agent_rdv"),
+    path("agent/justificatifs/", page("agent/justificatifs.html", A, JUSTIFICATIFS), name="agent_justificatifs"),
 ]
