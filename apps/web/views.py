@@ -12,7 +12,7 @@ def accueil_du_role(user) -> str:
     if user.est_citoyen:
         return "/accueil/"
     if user.est_agent:
-        return "/notifications/"  # espace agent : itération 3
+        return "/agent/"
     return "/notifications/"  # espace du super administrateur : itération 3
 
 

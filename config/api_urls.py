@@ -30,6 +30,8 @@ urlpatterns = [
     path("notifications/compteur/", notifications.compteur),
     path("notifications/tout-lire/", notifications.tout_lire),
     path("notifications/<int:pk>/lue/", notifications.marquer_lue),
+    # Tableaux de bord
+    path("agent/statistiques/", registre.statistiques_agent),
     # Super administrateur
     path("admin/statistiques/", comptes.statistiques_admin),
     path("admin/permissions/", comptes.permissions_disponibles),

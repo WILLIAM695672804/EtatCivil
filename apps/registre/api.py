@@ -86,3 +86,17 @@ def demande_statut(request, reference):
     return Response(DemandeDetailSerializer(d).data)
 
 
+@api_view(["GET"])
+@permission_classes([EstAgent])
+def statistiques_agent(request):
+    aujourd_hui = timezone.localdate()
+    par_statut = dict(Demande.objects.values_list("statut").annotate(n=Count("pk")))
+    return Response({
+        "demandes_par_statut": {s: par_statut.get(s, 0) for s in StatutDemande.values},
+        "statuts": dict(StatutDemande.choices),
+        "demandes_aujourdhui": Demande.objects.filter(date_depot__date=aujourd_hui).count(),
+        "rdv_aujourdhui": RendezVous.objects.filter(creneau__date=aujourd_hui, statut__in=STATUTS_ACTIFS).count(),
+        "creneaux_a_venir": Creneau.objects.filter(date__gte=aujourd_hui).count(),
+        "justificatifs_en_attente": Justificatif.objects.filter(statut=StatutJustificatif.EN_ATTENTE).count(),
+        "permissions": list(request.user.permissions_agent.values_list("code", flat=True)),
+    })

@@ -20,7 +20,8 @@ def navigation(request):
     if u.est_citoyen:
         bas, laterale, espace = NAV_CITOYEN, NAV_CITOYEN_LATERAL, "Espace citoyen"
     elif u.est_agent:
-        laterale = []
+        laterale = [("accueil", "Tableau de bord", "/agent/"), ("demandes", "Demandes", "/agent/demandes/"),
+                    ("rdv", "Rendez-vous", "/agent/rendez-vous/")]
         laterale.append(("cloche", "Notifications", "/notifications/"))
         bas, espace = [], "Espace agent"
     else:
