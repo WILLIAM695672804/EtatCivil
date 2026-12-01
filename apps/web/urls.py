@@ -17,6 +17,8 @@ urlpatterns = [
     path("demandes/mariage/", page("citoyen/demande_mariage.html", C), name="demande_mariage"),
     path("demandes/<str:reference>/", page("citoyen/demande_detail.html", C), name="demande_detail"),
     path("rendez-vous/", page("citoyen/rendez_vous.html", C), name="rendez_vous"),
+    path("actes/", page("citoyen/actes.html", C), name="actes"),
+    path("actes/<str:numero>/", page("citoyen/acte_detail.html", C), name="acte_detail"),
     path("profil/", page("citoyen/profil.html", C), name="profil"),
     # Agent d'état civil (bureau d'abord)
     path("agent/", page("agent/accueil.html", A), name="agent_accueil"),

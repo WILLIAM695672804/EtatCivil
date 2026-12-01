@@ -1,0 +1,32 @@
+{% extends "app.html" %}
+{% block titre %}Acte {{ numero }}{% endblock %}
+{% block contenu %}
+<a href="/actes/" class="btn discret compact" style="margin-left:-12px"><svg class="i" aria-hidden="true"><use href="#i-retour"/></svg>Mes actes</a>
+<div id="acte" data-numero="{{ numero }}"><div class="squelette" style="height:120px;margin-top:12px"></div></div>
+{% endblock %}
+{% block scripts %}
+<script>
+(async () => {
+  const { esc, icone } = EC;
+  const numero = EC.$("#acte").dataset.numero;
+  try {
+    const a = await EC.api(`/actes/${encodeURIComponent(numero)}/`);
+    EC.$("#acte").innerHTML = `
+      <div class="entete-page" style="margin-top:8px">
+        <div><p class="muted" style="margin:0">N° ${esc(a.numero_acte)} · établi le ${esc(a.date_etablissement)}</p><h1>${esc(a.libelle)}</h1></div>
+        <div class="actions" style="margin:0">
+          <a class="btn" href="${esc(a.pdf)}?telecharger=1">${icone("telecharger")}Télécharger le PDF</a>
+          <a class="btn secondaire" href="${esc(a.pdf)}" target="_blank" rel="noopener">Ouvrir dans un onglet</a>
+        </div>
+      </div>
+      <section class="carte"><h2>Aperçu</h2>
+        <object data="${esc(a.pdf)}" type="application/pdf" style="width:100%;height:70vh;border:1px solid var(--bord);border-radius:12px" aria-label="Aperçu du PDF">
+          <p class="vide">L'aperçu n'est pas disponible sur cet appareil. <a href="${esc(a.pdf)}?telecharger=1">Téléchargez le PDF</a>.</p>
+        </object></section>`;
+  } catch (err) {
+    EC.$("#acte").innerHTML = `<p class="vide">Cet acte n'est pas accessible.</p>`;
+    EC.afficherErreur(err);
+  }
+})();
+</script>
+{% endblock %}

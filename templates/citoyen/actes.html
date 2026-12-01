@@ -1,0 +1,25 @@
+{% extends "app.html" %}
+{% block titre %}Mes actes{% endblock %}
+{% block contenu %}
+<h1>Mes actes</h1>
+<p class="muted">Vos actes établis et ceux de vos enfants, à consulter et télécharger en PDF.</p>
+<section class="carte" style="margin-top:16px" aria-labelledby="t-miens"><h2 id="t-miens">Mes actes</h2><ul class="liste" id="miens"><li class="squelette" style="height:56px"></li></ul></section>
+<section class="carte" aria-labelledby="t-enfants"><h2 id="t-enfants">Actes de mes enfants</h2><ul class="liste" id="enfants"></ul></section>
+{% endblock %}
+{% block scripts %}
+<script>
+(async () => {
+  const { esc, icone } = EC;
+  const ligne = (a) => `<li class="ligne">${icone(a.type_acte === "MARIAGE" ? "anneaux" : "actes")}
+    <a class="corps" href="/actes/${esc(a.numero_acte)}/" style="text-decoration:none;color:inherit"><span class="titre">${esc(a.libelle)}</span>
+    <span class="sous" style="display:block">N° ${esc(a.numero_acte)} · établi le ${esc(a.date_etablissement)}</span></a>
+    <a class="btn-icone" href="${esc(a.pdf)}?telecharger=1" aria-label="Télécharger le PDF de l'acte ${esc(a.numero_acte)}">${icone("telecharger")}</a></li>`;
+  try {
+    const actes = await EC.api("/actes/");
+    const miens = actes.filter((a) => !a.concerne_enfant), enfants = actes.filter((a) => a.concerne_enfant);
+    EC.$("#miens").innerHTML = miens.length ? miens.map(ligne).join("") : `<li class="vide">Aucun acte disponible pour l'instant. Un acte apparaît ici une fois votre dossier validé.</li>`;
+    EC.$("#enfants").innerHTML = enfants.length ? enfants.map(ligne).join("") : `<li class="vide">Aucun acte d'enfant disponible.</li>`;
+  } catch (err) { EC.afficherErreur(err); }
+})();
+</script>
+{% endblock %}

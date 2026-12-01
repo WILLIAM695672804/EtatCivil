@@ -5,6 +5,7 @@ NAV_CITOYEN = [
     ("accueil", "Accueil", "/accueil/"),
     ("demandes", "Demandes", "/demandes/"),
     ("rdv", "Rendez-vous", "/rendez-vous/"),
+    ("actes", "Actes", "/actes/"),
     ("cloche", "Notifications", "/notifications/"),
 ]
 NAV_CITOYEN_LATERAL = [e for e in NAV_CITOYEN if e[0] != "cloche"] + [
