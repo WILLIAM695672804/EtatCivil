@@ -5,6 +5,7 @@ from apps.comptes import api as comptes
 from apps.journal import api as journal
 from apps.notifications import api as notifications
 from apps.registre import api as registre
+from apps.registre import api_justificatifs as justificatifs
 from apps.rendezvous import api as rdv
 
 urlpatterns = [
@@ -25,6 +26,13 @@ urlpatterns = [
     path("actes/", registre.actes),
     path("actes/<str:numero>/", registre.acte_detail),
     path("actes/<str:numero>/pdf/", registre.acte_pdf),
+    # Situation matrimoniale et justificatifs de décès / divorce (BF6, BF8)
+    path("situation-matrimoniale/", registre.situation_matrimoniale),
+    path("justificatifs/", justificatifs.justificatifs),
+    path("justificatifs/<int:pk>/", justificatifs.justificatif_detail),
+    path("justificatifs/<int:pk>/fichier/", justificatifs.justificatif_fichier),
+    path("justificatifs/<int:pk>/valider/", justificatifs.justificatif_valider),
+    path("justificatifs/<int:pk>/rejeter/", justificatifs.justificatif_rejeter),
     # Rendez-vous
     path("creneaux/", rdv.creneaux),
     path("creneaux/generer/", rdv.generer_creneaux),

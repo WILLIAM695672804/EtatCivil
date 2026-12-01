@@ -133,6 +133,20 @@ def acte_pdf(request, numero):
                         as_attachment=telecharger, filename=f"{acte.numero_acte}.pdf")
 
 
+# --- Situation matrimoniale (citoyen, lecture seule) ----------------------------
+@api_view(["GET"])
+@permission_classes([EstCitoyen])
+def situation_matrimoniale(request):
+    p = request.user.personne
+    mariages = p.mariages().select_related("epoux", "epouse")
+    return Response({
+        "situation": p.situation_matrimoniale,
+        "situation_libelle": p.get_situation_matrimoniale_display(),
+        "nb_mariages_en_cours": p.nb_mariages_en_cours,
+        "mariages": MariageSerializer(mariages, many=True).data,  # RG8 : historique complet
+    })
+
+
 @api_view(["GET"])
 @permission_classes([EstAgent])
 def statistiques_agent(request):

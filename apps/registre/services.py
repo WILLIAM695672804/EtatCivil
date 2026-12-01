@@ -18,9 +18,9 @@ from .models import (
 )
 
 MARCHE_A_SUIVRE_DISSOLUTION = (
-    "Si un mariage précédent a pris fin (décès ou divorce), présentez-vous au service d'état civil "
-    "avec l'acte de décès ou le jugement de divorce, puis renouvelez la demande une fois la "
-    "dissolution enregistrée."
+    "Si un mariage précédent a pris fin (décès du conjoint ou divorce), déposez l'acte de décès "
+    "ou le jugement de divorce scanné depuis « Ma situation matrimoniale ». Après sa validation "
+    "par un agent autorisé, vous pourrez renouveler la demande."
 )
 
 

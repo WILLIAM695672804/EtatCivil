@@ -139,6 +139,31 @@ class ParcoursApiTests(TestCase):
         self._connecter(f.agent())
         self.assertEqual(self.client.get("/api/admin/journal/mes-actions/").status_code, 403)
 
+    def test_justificatif_depot_et_validation_par_api(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        epouse = f.citoyen(Sexe.FEMININ)
+        m = f.mariage(f.personne(), epouse.personne)
+        self._connecter(epouse)
+        r = self.client.post("/api/justificatifs/", {
+            "mariage": m.pk, "type_justificatif": "DIVORCE", "date_evenement": (timezone.localdate() - timedelta(days=3)).isoformat(),
+            "reference_document": "TGI-2026-12", "fichier": SimpleUploadedFile("jugement.png", b"\x89PNG\r\n\x1a\nIMAGE", "image/png"),
+        }, format="multipart")
+        self.assertEqual(r.status_code, 201, r.data)
+        pk = r.data["id"]
+        self.assertEqual(self.client.get(f"/api/justificatifs/{pk}/fichier/")["Content-Type"], "image/png")
+        self.assertEqual(self.client.post(f"/api/justificatifs/{pk}/valider/").status_code, 403)  # RG11
+        # Un autre citoyen ne voit pas le document (stockage protégé)
+        self._connecter(f.citoyen())
+        self.assertEqual(self.client.get(f"/api/justificatifs/{pk}/fichier/").status_code, 404)
+        # Agent sans permission : refusé ; agent autorisé : valide
+        self._connecter(f.agent(P.TRAITER_DEMANDES))
+        self.assertEqual(self.client.get("/api/justificatifs/").status_code, 403)
+        self._connecter(f.agent(P.VALIDER_JUSTIFICATIF))
+        self.assertEqual(len(self.client.get("/api/justificatifs/?statut=EN_ATTENTE").data), 1)
+        r = self.client.post(f"/api/justificatifs/{pk}/valider/")
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(r.data["mariage"]["etat"], "DISSOUS_DIVORCE")
+
     def test_agent_desactive_ne_peut_plus_se_connecter(self):
         a = f.agent()
         a.desactiver()
