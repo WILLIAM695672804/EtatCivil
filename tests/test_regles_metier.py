@@ -131,6 +131,7 @@ class CycleDemandeTests(TestCase):
         self.assertIn(acte, services.actes_accessibles(self.pere))
         self.assertFalse(services.peut_consulter_acte(f.citoyen(), acte))
         # RG12 : chaque action d'agent est journalisée.
+        self.assertEqual(EntreeJournal.objects.filter(auteur=self.agent).count(), 4)
 
     def test_transition_interdite(self):
         d = self._demande()
@@ -151,3 +152,15 @@ class CycleDemandeTests(TestCase):
         self.assertEqual(ctx.exception.regle, "RG11")
 
 
+class JournalTests(TestCase):
+    def test_rg12_entrees_immuables(self):
+        from apps.journal.services import journaliser
+        e = journaliser(f.agent(), "TEST", "Demande", "NAI-1")
+        with self.assertRaises(ValidationError):
+            e.save()
+        with self.assertRaises(ValidationError):
+            e.delete()
+        with self.assertRaises(ValidationError):
+            EntreeJournal.objects.all().delete()
+        with self.assertRaises(ValidationError):
+            EntreeJournal.objects.update(action="X")

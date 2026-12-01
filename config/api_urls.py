@@ -2,6 +2,7 @@
 from django.urls import path
 
 from apps.comptes import api as comptes
+from apps.journal import api as journal
 from apps.notifications import api as notifications
 from apps.registre import api as registre
 from apps.rendezvous import api as rdv
@@ -44,4 +45,6 @@ urlpatterns = [
     path("admin/agents/<int:pk>/statut/", comptes.agent_statut),
     path("admin/agents/<int:pk>/permissions/", comptes.agent_permissions),
     path("admin/agents/<int:pk>/reinitialiser/", comptes.agent_reinitialiser),
+    path("admin/journal/", journal.journal_agents),
+    path("admin/journal/mes-actions/", journal.journal_super_admin),
 ]

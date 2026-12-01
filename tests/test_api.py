@@ -125,6 +125,20 @@ class ParcoursApiTests(TestCase):
         self.assertEqual(sorted(r.data["permissions"]), ["TRAITER_DEMANDES", "VALIDER_JUSTIFICATIF"])
         r = self.client.post(f"/api/admin/agents/{pk}/statut/", {"actif": False}, format="json")
         self.assertEqual(r.data["statut_compte"], "DESACTIVE")
+        # Le journal des agents ne contient pas les actions de l'administrateur
+        self.assertEqual(self.client.get("/api/admin/journal/").data["count"], 0)
+        a = f.agent(P.GERER_RENDEZVOUS)
+        self._connecter(a)
+        self.client.post("/api/creneaux/generer/", {"date": (timezone.localdate() + timedelta(days=2)).isoformat(),
+                                                     "heure_debut": "09:00", "heure_fin": "09:30"}, format="json")
+        self._connecter(admin)
+        self.assertEqual(self.client.get("/api/admin/journal/").data["count"], 1)
+        # Journal de ses propres actions : création, permissions, désactivation (BF9)
+        actions = [e["action"] for e in self.client.get("/api/admin/journal/mes-actions/").data["results"]]
+        self.assertEqual(actions, ["DESACTIVER_AGENT", "MODIFIER_PERMISSIONS", "CREER_AGENT"])
+        self._connecter(f.agent())
+        self.assertEqual(self.client.get("/api/admin/journal/mes-actions/").status_code, 403)
+
     def test_agent_desactive_ne_peut_plus_se_connecter(self):
         a = f.agent()
         a.desactiver()
