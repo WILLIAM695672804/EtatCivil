@@ -1,0 +1,31 @@
+{% extends "app.html" %}
+{% block titre %}Tableau de bord{% endblock %}
+{% block contenu %}
+<div class="entete-page"><h1>Super administration</h1>
+  <a class="btn" href="/administration/agents/?creer=1"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Créer un agent</a></div>
+<div class="compteurs" id="compteurs"></div>
+<div class="deux-col" style="margin-top:16px">
+  <section class="carte"><h2>Demandes par statut</h2><dl class="dl" id="par-statut"></dl></section>
+  <section class="carte"><div class="entete-page" style="margin:0"><h2>Dernières actions des agents</h2><a class="petit" href="/administration/journal/">Journal complet</a></div>
+    <ul class="liste" id="journal"></ul></section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(async () => {
+  const { esc, api } = EC;
+  try {
+    const [s, j] = await Promise.all([api("/admin/statistiques/"), api("/admin/journal/")]);
+    EC.$("#compteurs").innerHTML = [["Agents actifs", s.agents_actifs, "/administration/agents/?statut=ACTIF"],
+      ["Agents désactivés", s.agents_desactives, "/administration/agents/?statut=DESACTIVE"],
+      ["Citoyens inscrits", s.citoyens, ""], ["Actions d'agents aujourd'hui", s.actions_agents_aujourdhui, "/administration/journal/"]]
+      .map(([l, n, h]) => h ? `<a class="compteur" href="${h}"><span class="n">${n}</span><span class="l">${l}</span></a>`
+        : `<div class="compteur"><span class="n">${n}</span><span class="l">${l}</span></div>`).join("");
+    EC.$("#par-statut").innerHTML = Object.entries(s.statuts).map(([k, l]) => `<dt>${esc(l)}</dt><dd>${s.demandes_par_statut[k] || 0}</dd>`).join("");
+    EC.$("#journal").innerHTML = j.results.length ? j.results.slice(0, 8).map((e) => `<li class="ligne"><span class="corps">
+      <span class="titre">${esc(e.auteur)} · ${esc(e.action)}</span><span class="sous" style="display:block">${esc(e.objet_type)} ${esc(e.objet_reference)} · ${esc(e.horodatage)}</span></span></li>`).join("")
+      : `<li class="vide">Aucune action enregistrée.</li>`;
+  } catch (err) { EC.afficherErreur(err); }
+})();
+</script>
+{% endblock %}

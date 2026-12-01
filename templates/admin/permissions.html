@@ -1,0 +1,36 @@
+{% extends "app.html" %}
+{% block titre %}Permissions d'un agent{% endblock %}
+{% block contenu %}
+<a href="/administration/agents/" class="btn discret compact" style="margin-left:-12px"><svg class="i" aria-hidden="true"><use href="#i-retour"/></svg>Comptes agents</a>
+<h1 style="margin-top:6px" id="titre">Permissions</h1>
+<p class="muted">Un agent n'accède qu'aux fonctions pour lesquelles il a la permission (RG11).</p>
+<section class="carte" style="max-width:640px;margin-top:16px">
+  <form id="form-perms" data-id="{{ pk }}">
+    <fieldset class="champ"><legend>Permissions accordées</legend><div class="choix" id="perms"></div></fieldset>
+    <button class="btn" type="submit">Enregistrer les permissions</button>
+  </form>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+(async () => {
+  const { esc, api } = EC;
+  const form = EC.$("#form-perms"), id = form.dataset.id;
+  try {
+    const [perms, agents] = await Promise.all([api("/admin/permissions/"), api("/admin/agents/")]);
+    const agent = agents.find((a) => String(a.id) === id);
+    if (!agent) { EC.$("#perms").innerHTML = '<p class="vide">Agent introuvable.</p>'; return; }
+    EC.$("#titre").textContent = `Permissions de ${agent.nom_affiche} (${agent.identifiant})`;
+    EC.$("#perms").innerHTML = perms.map((p) => `<label><input type="checkbox" name="permissions" value="${p.code}" data-liste ${agent.permissions.includes(p.code) ? "checked" : ""}> ${esc(p.libelle)}</label>`).join("");
+  } catch (err) { EC.afficherErreur(err); }
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const v = EC.lireFormulaire(form);
+    try {
+      await EC.soumettre(EC.$("button", form), () => api(`/admin/agents/${id}/permissions/`, { methode: "PUT", corps: { permissions: v.permissions || [] } }));
+      EC.toast("Permissions enregistrées", "Le changement est inscrit au journal.");
+    } catch (err) { EC.afficherErreur(err, form); }
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,112 @@
+{% extends "app.html" %}
+{% block titre %}Comptes agents{% endblock %}
+{% block contenu %}
+<div class="entete-page"><h1>Comptes agents</h1>
+  <button type="button" class="btn" id="btn-creer" aria-expanded="false" aria-controls="carte-creer"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Créer un agent</button></div>
+<section class="carte" id="carte-creer" hidden style="margin-bottom:16px">
+  <h2>Nouvel agent</h2>
+  <form id="form-agent">
+    <div class="grille-2">
+      <div class="champ"><label for="a-nom">Nom</label><input id="a-nom" name="nom" required maxlength="60"></div>
+      <div class="champ"><label for="a-prenoms">Prénoms</label><input id="a-prenoms" name="prenoms" required maxlength="100"></div>
+      <div class="champ"><label for="a-email">E-mail (facultatif)</label><input id="a-email" name="email" type="email"></div>
+      <div class="champ"><label for="a-tel">Téléphone (facultatif)</label><input id="a-tel" name="telephone" type="tel"></div>
+    </div>
+    <fieldset class="champ"><legend>Permissions</legend><div class="choix" id="a-perms"></div></fieldset>
+    <div class="actions"><button class="btn" type="submit">Créer le compte</button><button class="btn secondaire" type="button" id="annuler-creer">Annuler</button></div>
+  </form>
+</section>
+<form class="barre-filtres" role="search" id="filtres">
+  <div class="champ" style="flex:2 1 240px"><label for="q">Rechercher</label><input id="q" name="q" placeholder="Identifiant ou nom"></div>
+  <div class="champ"><label for="statut">Statut</label><select id="statut" name="statut"><option value="">Tous</option><option value="ACTIF">Actif</option><option value="DESACTIVE">Désactivé</option></select></div>
+  <button class="btn" type="submit">Rechercher</button>
+</form>
+<table class="tableau carte" style="padding:0">
+  <caption class="sr-only">Comptes des agents d'état civil</caption>
+  <thead><tr><th scope="col">Identifiant</th><th scope="col">Nom</th><th scope="col">Permissions</th><th scope="col">Statut</th><th scope="col">Actions</th></tr></thead>
+  <tbody id="lignes"></tbody>
+</table>
+{% endblock %}
+{% block scripts %}
+<script>
+(async () => {
+  const { esc, badge, api, icone } = EC;
+  let permissions = [];
+  const filtres = EC.$("#filtres"), form = EC.$("#form-agent"), carte = EC.$("#carte-creer");
+  const params = new URLSearchParams(location.search);
+  if (params.get("statut")) filtres.statut.value = params.get("statut");
+  const basculer = (ouvrir) => { carte.hidden = !ouvrir; EC.$("#btn-creer").setAttribute("aria-expanded", ouvrir); if (ouvrir) form.nom.focus(); };
+  EC.$("#btn-creer").addEventListener("click", () => basculer(carte.hidden));
+  EC.$("#annuler-creer").addEventListener("click", () => basculer(false));
+  EC.activerValidationSortie(form);
+
+  async function afficherIdentifiants(titre, identifiant, mdp) {
+    const html = `<p>Transmettez ces identifiants à l'agent. Le mot de passe ne sera plus affiché.</p>
+      <p class="petit muted" style="margin:0">Identifiant</p><div class="secret"><code>${esc(identifiant)}</code>
+        <button type="button" class="btn secondaire compact" data-copier="${esc(identifiant)}">${icone("copier")}Copier</button></div>
+      <p class="petit muted" style="margin:0">Mot de passe</p><div class="secret"><code>${esc(mdp)}</code>
+        <button type="button" class="btn secondaire compact" data-copier="${esc(mdp)}" data-autofocus>${icone("copier")}Copier</button></div>`;
+    const p = EC.modale({ titre, html, niveau: "SUCCES", boutons: [{ libelle: "J'ai transmis les identifiants", valeur: true }] });
+    document.querySelectorAll("[data-copier]").forEach((b) => b.addEventListener("click", () => EC.copier(b.dataset.copier, b)));
+    await p;
+  }
+
+  async function charger() {
+    try {
+      const agents = await api("/admin/agents/?" + new URLSearchParams({ q: filtres.q.value, statut: filtres.statut.value }));
+      const lib = Object.fromEntries(permissions.map((p) => [p.code, p.libelle]));
+      EC.$("#lignes").innerHTML = agents.length ? agents.map((a) => `<tr>
+        <td data-label="Identifiant"><strong>${esc(a.identifiant)}</strong></td>
+        <td data-label="Nom">${esc(a.nom_affiche)}</td>
+        <td data-label="Permissions"><span class="petit">${a.permissions.length ? a.permissions.map((c) => esc(lib[c] || c)).join("<br>") : "Aucune"}</span></td>
+        <td data-label="Statut">${badge(a.statut_compte, a.statut_compte === "ACTIF" ? "Actif" : "Désactivé")}</td>
+        <td data-label="Actions"><span style="display:flex;gap:6px;flex-wrap:wrap">
+          <a class="btn secondaire compact" href="/administration/agents/${a.id}/permissions/">Permissions</a>
+          <button class="btn secondaire compact" data-statut="${a.statut_compte === "ACTIF" ? "0" : "1"}" data-id="${a.id}" data-ident="${esc(a.identifiant)}">${a.statut_compte === "ACTIF" ? "Désactiver" : "Activer"}</button>
+          <button class="btn discret compact" data-reinit="${a.id}" data-ident="${esc(a.identifiant)}">Nouveau mot de passe</button></span></td></tr>`).join("")
+        : `<tr><td colspan="5" class="vide">Aucun agent.</td></tr>`;
+    } catch (err) { EC.afficherErreur(err); }
+  }
+
+  EC.$("#lignes").addEventListener("click", async (e) => {
+    const s = e.target.closest("[data-statut]"), r = e.target.closest("[data-reinit]");
+    try {
+      if (s) {
+        const actif = s.dataset.statut === "1";
+        if (!actif && !(await EC.confirmer(`Désactiver ${s.dataset.ident} ?`, "L'agent ne pourra plus se connecter tant que son compte n'est pas réactivé.", "Désactiver", true))) return;
+        await api(`/admin/agents/${s.dataset.id}/statut/`, { methode: "POST", corps: { actif } });
+        EC.toast(actif ? "Compte activé" : "Compte désactivé", s.dataset.ident);
+        charger();
+      } else if (r) {
+        if (!(await EC.confirmer(`Générer un nouveau mot de passe pour ${r.dataset.ident} ?`, "L'ancien mot de passe ne fonctionnera plus.", "Générer"))) return;
+        const res = await api(`/admin/agents/${r.dataset.reinit}/reinitialiser/`, { methode: "POST" });
+        await afficherIdentifiants("Nouveau mot de passe", res.identifiant, res.mot_de_passe);
+      }
+    } catch (err) { EC.afficherErreur(err); }
+  });
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    EC.effacerErreurs(form);
+    if (!EC.validerChamps(form)) return;
+    const v = EC.lireFormulaire(form);
+    v.permissions = v.permissions || [];
+    try {
+      const r = await EC.soumettre(EC.$("button[type=submit]", form), () => api("/admin/agents/", { methode: "POST", corps: v }));
+      form.reset(); basculer(false);
+      await afficherIdentifiants("Compte agent créé", r.agent.identifiant, r.mot_de_passe);
+      charger();
+    } catch (err) { EC.afficherErreur(err, form); }
+  });
+  filtres.addEventListener("submit", (e) => { e.preventDefault(); charger(); });
+  filtres.statut.addEventListener("change", charger);
+
+  try {
+    permissions = await api("/admin/permissions/");
+    EC.$("#a-perms").innerHTML = permissions.map((p) => `<label><input type="checkbox" name="permissions" value="${p.code}" data-liste> ${esc(p.libelle)}</label>`).join("");
+  } catch (err) { EC.afficherErreur(err); }
+  if (params.get("creer")) basculer(true);
+  charger();
+})();
+</script>
+{% endblock %}

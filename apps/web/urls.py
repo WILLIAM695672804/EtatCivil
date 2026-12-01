@@ -27,4 +27,9 @@ urlpatterns = [
     path("agent/demandes/", page("agent/demandes.html", A), name="agent_demandes"),
     path("agent/rendez-vous/", page("agent/rendez_vous.html", A), name="agent_rdv"),
     path("agent/justificatifs/", page("agent/justificatifs.html", A, JUSTIFICATIFS), name="agent_justificatifs"),
+    # Super administrateur
+    path("administration/", page("admin/accueil.html", S), name="admin_accueil"),
+    path("administration/agents/", page("admin/agents.html", S), name="admin_agents"),
+    path("administration/agents/<int:pk>/permissions/", page("admin/permissions.html", S), name="admin_permissions"),
+    path("administration/journal/", page("admin/journal.html", S), name="admin_journal"),
 ]

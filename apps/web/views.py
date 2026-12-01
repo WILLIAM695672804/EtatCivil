@@ -13,7 +13,7 @@ def accueil_du_role(user) -> str:
         return "/accueil/"
     if user.est_agent:
         return "/agent/"
-    return "/notifications/"  # espace du super administrateur : itération 3
+    return "/administration/"
 
 
 def page(template, role=None, permission=None):

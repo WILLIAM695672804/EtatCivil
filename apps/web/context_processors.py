@@ -30,7 +30,10 @@ def navigation(request):
         laterale.append(("cloche", "Notifications", "/notifications/"))
         bas, espace = [], "Espace agent"
     else:
-        laterale = [("cloche", "Notifications", "/notifications/")]
+        laterale = [("accueil", "Tableau de bord", "/administration/"),
+                    ("agents", "Comptes agents", "/administration/agents/"),
+                    ("journal", "Journaux", "/administration/journal/"),
+                    ("cloche", "Notifications", "/notifications/")]
         bas, espace = [], "Super administration"
     chemin = request.path
 

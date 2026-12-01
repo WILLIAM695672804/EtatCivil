@@ -1,0 +1,78 @@
+{% extends "app.html" %}
+{% block titre %}Journaux{% endblock %}
+{% block contenu %}
+<h1>Journaux de traçabilité</h1>
+<p class="muted">Lecture seule : les entrées ne peuvent être ni modifiées ni supprimées (RG12).</p>
+<div role="tablist" aria-label="Journal" class="choix" style="grid-template-columns:1fr 1fr;max-width:420px;margin-top:12px">
+  <button type="button" role="tab" class="btn" id="onglet-agents" aria-selected="true" aria-controls="panneau-journal" data-journal="agents">Journal des agents</button>
+  <button type="button" role="tab" class="btn secondaire" id="onglet-admin" aria-selected="false" aria-controls="panneau-journal" data-journal="admin" tabindex="-1">Mes actions</button>
+</div>
+<form class="barre-filtres" role="search" id="filtres" style="margin-top:12px">
+  <div class="champ" id="champ-agent"><label for="agent">Agent</label><input id="agent" name="agent" placeholder="AGT-0001"></div>
+  <div class="champ"><label for="action">Action</label><select id="action" name="action"></select></div>
+  <div class="champ"><label for="du">Du</label><input id="du" name="du" type="date"></div>
+  <div class="champ"><label for="au">Au</label><input id="au" name="au" type="date"></div>
+  <div class="champ"><label for="q">Objet</label><input id="q" name="q" placeholder="Référence"></div>
+  <button class="btn" type="submit">Filtrer</button>
+</form>
+<div id="panneau-journal" role="tabpanel" aria-labelledby="onglet-agents">
+<table class="tableau carte" style="padding:0">
+  <caption class="sr-only" id="legende">Journal des actions des agents</caption>
+  <thead><tr><th scope="col">Date et heure</th><th scope="col">Auteur</th><th scope="col">Action</th><th scope="col">Objet</th><th scope="col">Détails</th></tr></thead>
+  <tbody id="lignes"></tbody>
+</table>
+<div class="actions" id="pagination"></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const { esc, api } = EC;
+  const f = EC.$("#filtres");
+  const ACTIONS = {
+    agents: { CHANGER_STATUT: "Changement de statut", RENDRE_ACTE_DISPONIBLE: "Acte rendu disponible", VALIDER_JUSTIFICATIF: "Justificatif validé",
+      REJETER_JUSTIFICATIF: "Justificatif rejeté", CREER_CRENEAUX: "Créneaux", CHANGER_STATUT_RDV: "Statut de rendez-vous", ANNULER_RDV: "Annulation de rendez-vous" },
+    admin: { CREER_AGENT: "Création d'un agent", MODIFIER_PERMISSIONS: "Permissions modifiées", ACTIVER_AGENT: "Agent activé",
+      DESACTIVER_AGENT: "Agent désactivé", REINITIALISER_MOT_DE_PASSE: "Mot de passe régénéré" },
+  };
+  let page = 1, journal = "agents";
+  function choisirJournal(j) {
+    journal = j; page = 1;
+    EC.$$("[data-journal]").forEach((b) => {
+      const actif = b.dataset.journal === j;
+      b.setAttribute("aria-selected", actif); b.tabIndex = actif ? 0 : -1;
+      b.className = "btn" + (actif ? "" : " secondaire");
+    });
+    EC.$("#panneau-journal").setAttribute("aria-labelledby", j === "agents" ? "onglet-agents" : "onglet-admin");
+    EC.$("#legende").textContent = j === "agents" ? "Journal des actions des agents" : "Journal de mes actions";
+    EC.$("#champ-agent").hidden = j !== "agents";
+    f.agent.value = "";
+    f.action.innerHTML = `<option value="">Toutes</option>` + Object.entries(ACTIONS[j]).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
+    charger();
+  }
+  EC.$$("[data-journal]").forEach((b) => b.addEventListener("click", () => choisirJournal(b.dataset.journal)));
+  EC.$("[role=tablist]").addEventListener("keydown", (e) => {
+    if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+    const autre = journal === "agents" ? "admin" : "agents";
+    choisirJournal(autre); EC.$(`[data-journal="${autre}"]`).focus();
+  });
+  async function charger() {
+    const p = new URLSearchParams({ ...EC.lireFormulaire(f), page });
+    try {
+      const r = await api((journal === "agents" ? "/admin/journal/?" : "/admin/journal/mes-actions/?") + p);
+      EC.$("#lignes").innerHTML = r.results.length ? r.results.map((e) => `<tr style="cursor:default">
+        <td data-label="Date">${esc(e.horodatage)}</td><td data-label="Auteur"><strong>${esc(e.auteur)}</strong><br><span class="petit muted">${esc(e.auteur_nom)}</span></td>
+        <td data-label="Action">${esc(e.action)}</td><td data-label="Objet">${esc(e.objet_type)} ${esc(e.objet_reference)}</td>
+        <td data-label="Détails"><span class="petit">${esc(e.details)}</span></td></tr>`).join("")
+        : `<tr><td colspan="5" class="vide">Aucune entrée.</td></tr>`;
+      EC.$$("#lignes td[data-label=Action]").forEach((td) => { td.textContent = ACTIONS[journal][td.textContent] || td.textContent; });
+      EC.$("#pagination").innerHTML = (r.previous ? `<button class="btn secondaire compact" data-page="${page - 1}">Page précédente</button>` : "") +
+        (r.next ? `<button class="btn secondaire compact" data-page="${page + 1}">Page suivante</button>` : "") + `<span class="petit muted" style="align-self:center">${r.count} entrée(s)</span>`;
+    } catch (err) { EC.afficherErreur(err); }
+  }
+  f.addEventListener("submit", (e) => { e.preventDefault(); page = 1; charger(); });
+  EC.$("#pagination").addEventListener("click", (e) => { const b = e.target.closest("[data-page]"); if (b) { page = +b.dataset.page; charger(); } });
+  choisirJournal("agents");
+})();
+</script>
+{% endblock %}
