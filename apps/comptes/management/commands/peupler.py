@@ -75,7 +75,9 @@ class Command(BaseCommand):
         d2 = services.creer_demande_naissance(jean, {"enfant": enfant("Samuel", "M", 400), "pere": {"id": p_jean.pk}, "mere": mere, "declarant_lien": "PERE"})
         d3 = services.creer_demande_naissance(marie, {"enfant": enfant("Grâce", "F", 900), "pere": {"id": p_jean.pk}, "mere": {"id": p_marie.pk}, "declarant_lien": "MERE"})
         services.changer_statut(a1, d2, StatutDemande.FORMALITES_A_FAIRE, "Merci d'apporter le certificat d'accouchement.")
-        services.changer_statut(a1, d3, StatutDemande.EN_VERIFICATION)
+        for s in (StatutDemande.EN_VERIFICATION, StatutDemande.VALIDEE):
+            services.changer_statut(a1, d3, s)
+        services.rendre_acte_disponible(a1, d3)
         services.creer_demande_mariage(jean, {
             "epoux": {"id": p_jean.pk}, "epouse": {"id": p_ama.pk}, "regime": RegimeMatrimonial.POLYGAMIE,
             "date_celebration_prevue": timezone.localdate() + timedelta(days=45), "lieu_celebration": centre})

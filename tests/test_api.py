@@ -56,6 +56,57 @@ class ParcoursApiTests(TestCase):
         self.assertEqual(r.data["regle"], "RG6")
         self.assertTrue(r.data["marche_a_suivre"])
 
+    def test_parcours_complet_naissance_rdv_acte_pdf(self):
+        pere = f.citoyen(Sexe.MASCULIN)
+        agent = f.agent(P.TRAITER_DEMANDES, P.RENDRE_ACTE_DISPONIBLE, P.GERER_RENDEZVOUS)
+        # L'agent ouvre des créneaux
+        self._connecter(agent)
+        demain = timezone.localdate() + timedelta(days=1)
+        r = self.client.post("/api/creneaux/generer/", {"date": demain.isoformat(), "heure_debut": "08:00",
+                                                         "heure_fin": "10:00", "duree_minutes": 30, "capacite": 1}, format="json")
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(len(r.data), 4)
+        creneau = r.data[0]["id"]
+        # Le citoyen dépose une demande et prend rendez-vous
+        self._connecter(pere)
+        r = self.client.post("/api/demandes/naissance/", {
+            "enfant": {"nom": "Sidje", "prenoms": "Paul", "sexe": "M",
+                       "date_naissance": (timezone.localdate() - timedelta(days=2)).isoformat(), "lieu_naissance": "Douala"},
+            "pere": {"id": pere.personne_id, **f.saisie_personne(pere.personne)},
+            "mere": f.saisie_personne(f.personne(Sexe.FEMININ)),
+            "declarant_lien": "PERE",
+        }, format="json")
+        self.assertEqual(r.status_code, 201, r.data)
+        ref = r.data["reference"]
+        r = self.client.post("/api/rendez-vous/", {"reference_demande": ref, "creneau": creneau}, format="json")
+        self.assertEqual(r.status_code, 201, r.data)
+        # Créneau complet pour un autre citoyen
+        autre = f.citoyen()
+        self._connecter(autre)
+        self.assertEqual(self.client.get(f"/api/demandes/{ref}/").status_code, 404)  # confidentialité
+        # L'agent traite
+        self._connecter(agent)
+        self.assertEqual(self.client.get(f"/api/demandes/?q={ref[-6:]}").data["count"], 1)
+        for s in ("EN_VERIFICATION", "VALIDEE"):
+            r = self.client.post(f"/api/demandes/{ref}/statut/", {"statut": s}, format="json")
+            self.assertEqual(r.status_code, 200, r.data)
+        r = self.client.post(f"/api/demandes/{ref}/acte/")
+        self.assertEqual(r.status_code, 201, r.data)
+        numero = r.data["numero_acte"]
+        # Le citoyen télécharge
+        self._connecter(pere)
+        self.assertEqual(len(self.client.get("/api/actes/").data), 1)
+        r = self.client.get(f"/api/actes/{numero}/pdf/?telecharger=1")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r["Content-Type"], "application/pdf")
+        self.assertTrue(b"".join(r.streaming_content).startswith(b"%PDF"))
+        # Un tiers ne peut pas
+        self._connecter(autre)
+        self.assertEqual(self.client.get(f"/api/actes/{numero}/pdf/").status_code, 403)
+        # Notifications
+        self._connecter(pere)
+        self.assertGreaterEqual(self.client.get("/api/notifications/compteur/").data["non_lues"], 3)
+
     def test_roles_cloisonnes(self):
         self._connecter(f.citoyen())
         self.assertEqual(self.client.get("/api/admin/agents/").status_code, 403)

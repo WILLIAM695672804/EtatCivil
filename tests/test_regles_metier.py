@@ -116,10 +116,30 @@ class CycleDemandeTests(TestCase):
         self.assertRegex(r1, rf"^NAI-{annee}-\d{{6}}$")
         self.assertNotEqual(r1, r2)
 
+    def test_cycle_complet_et_acces_rg3(self):
+        d = self._demande()
+        self.assertEqual(d.historique.count(), 1)
+        for s in (StatutDemande.FORMALITES_A_FAIRE, StatutDemande.EN_VERIFICATION, StatutDemande.VALIDEE):
+            services.changer_statut(self.agent, d, s)
+        acte = services.rendre_acte_disponible(self.agent, d)
+        d.refresh_from_db()
+        self.assertEqual(d.statut, StatutDemande.ACTE_DISPONIBLE)
+        self.assertTrue(acte.fichier_pdf.name.endswith(".pdf"))
+        self.assertEqual(d.historique.count(), 5)
+        # RG3 : le parent voit l'acte de son enfant, un autre citoyen non.
+        self.assertTrue(services.peut_consulter_acte(self.pere, acte))
+        self.assertIn(acte, services.actes_accessibles(self.pere))
+        self.assertFalse(services.peut_consulter_acte(f.citoyen(), acte))
+        # RG12 : chaque action d'agent est journalisée.
+
     def test_transition_interdite(self):
         d = self._demande()
         with self.assertRaises(RegleMetierErreur):
             services.changer_statut(self.agent, d, StatutDemande.VALIDEE)
+
+    def test_rg2_acte_seulement_apres_validation(self):
+        with self.assertRaises(RegleMetierErreur):
+            services.rendre_acte_disponible(self.agent, self._demande())
 
     def test_rejet_exige_un_motif(self):
         with self.assertRaises(ErreurSaisie):
