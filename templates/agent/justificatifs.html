@@ -1,0 +1,111 @@
+{% extends "app.html" %}
+{% block titre %}Justificatifs à traiter{% endblock %}
+{% block contenu %}
+<h1>Justificatifs à traiter</h1>
+<p class="muted">Actes de décès et jugements de divorce déposés par les citoyens. Vérifiez le document, puis validez ou rejetez avec un motif (RG11).</p>
+<form class="barre-filtres" role="search" id="filtres" style="margin-top:12px">
+  <div class="champ"><label for="statut">Statut</label>
+    <select id="statut" name="statut"><option value="EN_ATTENTE">En attente</option><option value="VALIDE">Validés</option>
+      <option value="REJETE">Rejetés</option><option value="">Tous</option></select></div>
+</form>
+<div class="liste-detail" id="zone">
+  <div>
+    <table class="tableau carte" style="padding:0">
+      <caption class="sr-only">Justificatifs déposés. Sélectionnez une ligne pour ouvrir le dossier.</caption>
+      <thead><tr><th scope="col">Déposé le</th><th scope="col">Nature</th><th scope="col">Mariage</th><th scope="col">Déposant</th><th scope="col">Statut</th></tr></thead>
+      <tbody id="lignes"></tbody>
+    </table>
+  </div>
+  <aside class="panneau-detail carte" id="detail" hidden aria-live="polite"></aside>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const { esc, badge, icone, api } = EC;
+  const filtres = EC.$("#filtres");
+  let liste = [], selection = null;
+  const nom = (p) => `${esc(p.prenoms)} ${esc(p.nom)}`;
+
+  async function charger() {
+    try {
+      liste = await api("/justificatifs/?statut=" + filtres.statut.value);
+      EC.$("#lignes").innerHTML = liste.length ? liste.map((j) => `<tr tabindex="0" data-id="${j.id}" aria-selected="${j.id === selection}">
+        <td data-label="Déposé le">${esc(j.date_depot)}</td>
+        <td data-label="Nature"><strong>${esc(j.type_libelle)}</strong></td>
+        <td data-label="Mariage">${esc(j.mariage.numero_mariage)}<br><span class="petit muted">${nom(j.mariage.epoux)} et ${nom(j.mariage.epouse)}</span></td>
+        <td data-label="Déposant">${esc(j.deposant_nom)}<br><span class="petit muted">${esc(j.deposant)}</span></td>
+        <td data-label="Statut">${badge(j.statut, j.statut_libelle)}</td></tr>`).join("")
+        : `<tr><td colspan="5" class="vide">Aucun justificatif.</td></tr>`;
+    } catch (err) { EC.afficherErreur(err); }
+  }
+
+  function ouvrir(id) {
+    const j = liste.find((x) => x.id === id);
+    if (!j) return;
+    selection = id;
+    EC.$$("#lignes tr").forEach((tr) => tr.setAttribute("aria-selected", tr.dataset.id === String(id)));
+    const p = EC.$("#detail");
+    p.hidden = false;
+    EC.$("#zone").classList.add("avec-detail");
+    const m = j.mariage;
+    const effet = j.type_justificatif === "DECES"
+      ? `${esc(j.defunt.nom)} sera enregistré(e) comme décédé(e) : son compte deviendra inactif, ses mariages en cours passeront à « Dissous par décès » et le conjoint survivant sera libéré du blocage (RG9).`
+      : `Le mariage passera à « Dissous par divorce » et les deux anciens conjoints seront libérés du blocage (RG10).`;
+    p.innerHTML = `<div class="entete-page" style="margin-bottom:8px"><div><p class="muted" style="margin:0">Justificatif de ${esc(j.type_libelle.toLowerCase())}</p>
+        <h2 style="margin:0">Mariage n° ${esc(m.numero_mariage)}</h2></div>
+        <button type="button" class="btn-icone" id="fermer" aria-label="Fermer">${icone("x")}</button></div>
+      ${badge(j.statut, j.statut_libelle)}
+      <dl class="dl" style="margin-top:12px">
+        <dt>Époux</dt><dd>${nom(m.epoux)}${m.epoux.numero_cni ? `<br><span class="petit muted">CNI ${esc(m.epoux.numero_cni)}</span>` : ""}</dd>
+        <dt>Épouse</dt><dd>${nom(m.epouse)}${m.epouse.numero_cni ? `<br><span class="petit muted">CNI ${esc(m.epouse.numero_cni)}</span>` : ""}</dd>
+        <dt>Régime</dt><dd>${esc(m.regime_libelle)}, célébré le ${esc(m.date_celebration)}</dd>
+        <dt>État actuel</dt><dd>${badge(m.etat, m.etat_libelle)}</dd>
+        ${j.defunt ? `<dt>Défunt déclaré</dt><dd>${esc(j.defunt.nom)}</dd>` : ""}
+        <dt>Date de l'événement</dt><dd>${esc(j.date_evenement)}</dd>
+        <dt>Référence</dt><dd>${esc(j.reference_document)}</dd>
+        <dt>Déposé par</dt><dd>${esc(j.deposant_nom)} (${esc(j.deposant)}), le ${esc(j.date_depot)}</dd>
+        ${j.agent_traitant ? `<dt>Traité par</dt><dd>${esc(j.agent_traitant)}, le ${esc(j.date_traitement)}</dd>` : ""}
+        ${j.motif_rejet ? `<dt>Motif du rejet</dt><dd>${esc(j.motif_rejet)}</dd>` : ""}
+      </dl>
+      <p style="margin-top:14px"><a class="btn secondaire" href="${esc(j.fichier)}" target="_blank" rel="noopener">${icone("demandes")}Ouvrir le document (${esc(j.nom_fichier)})</a></p>
+      ${j.statut === "EN_ATTENTE" ? `<div class="encadre alerte" style="margin-top:14px"><strong>Effet d'une validation</strong><p class="petit" style="margin:4px 0 0">${effet}</p></div>
+      <div class="actions"><button type="button" class="btn" id="valider">${icone("ok")}Valider le justificatif</button></div>
+      <form id="form-rejet" style="margin-top:16px;border-top:1px solid var(--bord);padding-top:14px">
+        <div class="champ"><label for="motif">Motif du rejet</label><span class="aide">Communiqué au citoyen : dites-lui quoi corriger.</span>
+          <textarea id="motif" name="motif" required maxlength="1000" data-msg-requis="Indiquez le motif du rejet."></textarea></div>
+        <button type="submit" class="btn danger">Rejeter le justificatif</button></form>` : ""}`;
+    EC.$("#fermer", p).addEventListener("click", () => { p.hidden = true; selection = null; EC.$("#zone").classList.remove("avec-detail"); charger(); });
+    const valider = EC.$("#valider", p);
+    if (valider) valider.addEventListener("click", async () => {
+      if (!(await EC.confirmer("Valider ce justificatif ?", effet.replace(/<[^>]+>/g, "") + " Cette action est irréversible.", "Valider", true))) return;
+      try {
+        await EC.soumettre(valider, () => api(`/justificatifs/${j.id}/valider/`, { methode: "POST" }));
+        EC.toast("Justificatif validé", `Le mariage n° ${m.numero_mariage} a été mis à jour.`);
+        p.hidden = true; EC.$("#zone").classList.remove("avec-detail"); charger();
+      } catch (err) { EC.afficherErreur(err); }
+    });
+    const rejet = EC.$("#form-rejet", p);
+    if (rejet) {
+      EC.activerValidationSortie(rejet);
+      rejet.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        EC.effacerErreurs(rejet);
+        if (!EC.validerChamps(rejet)) return;
+        if (!(await EC.confirmer("Rejeter ce justificatif ?", "Le citoyen recevra le motif et pourra déposer un nouveau document.", "Rejeter", true))) return;
+        try {
+          await EC.soumettre(EC.$("button", rejet), () => api(`/justificatifs/${j.id}/rejeter/`, { methode: "POST", corps: EC.lireFormulaire(rejet) }));
+          EC.toast("Justificatif rejeté", "Le citoyen a été notifié du motif.");
+          p.hidden = true; EC.$("#zone").classList.remove("avec-detail"); charger();
+        } catch (err) { EC.afficherErreur(err, rejet); }
+      });
+    }
+  }
+
+  EC.$("#lignes").addEventListener("click", (e) => { const tr = e.target.closest("tr[data-id]"); if (tr) ouvrir(+tr.dataset.id); });
+  EC.$("#lignes").addEventListener("keydown", (e) => { const tr = e.target.closest("tr[data-id]"); if (tr && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); ouvrir(+tr.dataset.id); } });
+  filtres.statut.addEventListener("change", charger);
+  charger();
+})();
+</script>
+{% endblock %}
